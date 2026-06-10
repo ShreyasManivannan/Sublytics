@@ -1,4 +1,5 @@
 <<<<<<< HEAD
+<<<<<<< HEAD
 # 🛡️ SubGuard — AI-Powered Subscription Intelligence Platform
 
 SubGuard is a full-stack SaaS platform that automatically tracks your subscriptions, analyzes recurring payments from email invoices, monitors renewal dates, and sends intelligent reminders before subscriptions expire.
@@ -153,3 +154,6 @@ Built with ❤️ by Shreyas
 =======
 # Sublytics
 >>>>>>> 38e66ff7d740b7f667609f4f3334d8607560714e
+=======
+# Sublytics
+>>>>>>> 58970bc71f251b6266050b331ffc4f93f9c6027f
