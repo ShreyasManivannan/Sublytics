@@ -252,20 +252,44 @@ export default function ServiceAvatar({ name, category, size = 'md' }) {
       <img
         src={logoUrl}
         alt={name}
-        className={`${imgSizeClasses[size]} object-cover bg-slate-800/80 border border-white/[0.06] flex-shrink-0 shadow-sm`}
+        style={{
+          width: size === 'sm' ? 32 : size === 'lg' ? 48 : 40,
+          height: size === 'sm' ? 32 : size === 'lg' ? 48 : 40,
+          borderRadius: size === 'sm' ? 8 : size === 'lg' ? 14 : 10,
+          objectFit: 'cover',
+          background: 'var(--bg-muted)',
+          border: '1.5px solid var(--border)',
+          flexShrink: 0,
+        }}
         onError={() => setImgFailed(true)}
         loading="lazy"
       />
     )
   }
 
+  const sizeMap = {
+    sm: { width: 32, height: 32, borderRadius: 8,  fontSize: 12 },
+    md: { width: 40, height: 40, borderRadius: 10, fontSize: 14 },
+    lg: { width: 48, height: 48, borderRadius: 14, fontSize: 16 },
+  }
+  const sz = sizeMap[size] || sizeMap.md
+
   return (
     <div
-      className={`${sizeClasses[size]} flex items-center justify-center font-bold uppercase select-none flex-shrink-0 shadow-sm`}
       style={{
+        ...sz,
         background: colors.bg,
         color: colors.text,
-        border: `1px solid ${colors.border}`,
+        border: `1.5px solid ${colors.border}`,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontWeight: 700,
+        textTransform: 'uppercase',
+        userSelect: 'none',
+        flexShrink: 0,
+        fontFamily: 'var(--font-display)',
+        fontSize: sz.fontSize,
       }}
     >
       {name?.[0] || '?'}

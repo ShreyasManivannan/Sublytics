@@ -1,5 +1,10 @@
 import React, { useState, useMemo } from 'react'
-import { Plus, Search, Edit2, Trash2, SlidersHorizontal, RefreshCw, Receipt, ArrowUpDown, TrendingUp, Hash } from 'lucide-react'
+import {
+  Plus, Search, Edit2, Trash2, SlidersHorizontal,
+  RefreshCw, Receipt, ArrowUpDown, TrendingUp,
+  Hash, Download, CheckCircle2, XCircle, Clock,
+  Filter, ChevronDown,
+} from 'lucide-react'
 import useSubscriptionStore from '../store/subscriptionStore'
 import SubscriptionModal from '../components/SubscriptionModal'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -7,346 +12,276 @@ import ServiceAvatar from '../components/ServiceAvatar'
 
 const CATEGORIES = [
   'Entertainment', 'Music', 'Productivity', 'Cloud Storage',
-  'Education', 'Fitness', 'News', 'Utilities', 'Other',
+  'Design', 'Education', 'Fitness', 'News', 'Utilities', 'Other',
 ]
+
+const STATUS_CONFIG = {
+  active:    { label: 'Active',    cls: 'badge-success', icon: CheckCircle2 },
+  cancelled: { label: 'Cancelled', cls: 'badge-gray',    icon: XCircle      },
+  expired:   { label: 'Expired',   cls: 'badge-danger',  icon: Clock        },
+}
+
+const CAT_BADGE = {
+  Entertainment: 'badge-purple', Music: 'badge-pink',
+  Productivity: 'badge-blue', 'Cloud Storage': 'badge-cyan',
+  Design: 'badge-orange', Education: 'badge-warning',
+  Fitness: 'badge-success', News: 'badge-gray', Utilities: 'badge-cyan', Other: 'badge-gray',
+}
+
+const toMonthly = (s) => {
+  const cyc = (s.cycle || '').toLowerCase()
+  if (cyc === 'yearly') return s.amount / 12
+  if (cyc === 'weekly') return s.amount * 4.33
+  return s.amount
+}
 
 export default function SubscriptionsPage() {
   const {
-    getFilteredSubscriptions,
-    filters,
-    setFilters,
-    addSubscription,
-    updateSubscription,
-    deleteSubscription,
-    formatLocalValue,
+    getFilteredSubscriptions, filters, setFilters,
+    addSubscription, updateSubscription, deleteSubscription,
+    formatLocalValue, formatAmount, currency,
   } = useSubscriptionStore()
 
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editingSub, setEditingSub] = useState(null)
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
-  const [subToDelete, setSubToDelete] = useState(null)
+  const [modalOpen,    setModalOpen]    = useState(false)
+  const [editingSub,   setEditingSub]   = useState(null)
+  const [deleteOpen,   setDeleteOpen]   = useState(false)
+  const [subToDelete,  setSubToDelete]  = useState(null)
+  const [filtersOpen,  setFiltersOpen]  = useState(false)
 
-  const filteredSubs = getFilteredSubscriptions()
+  const subs = getFilteredSubscriptions()
 
-  const summaryStats = useMemo(() => {
-    if (filteredSubs.length === 0) return null
+  const stats = useMemo(() => {
+    const active = subs.filter((s) => s.status === 'active')
+    const monthly = active.reduce((acc, s) => acc + toMonthly(s), 0)
+    return { total: subs.length, active: active.length, monthly }
+  }, [subs])
 
-    const totalMonthly = filteredSubs.reduce((sum, sub) => {
-      const amount = sub.split_count > 1 ? sub.amount / sub.split_count : sub.amount
-      if (sub.cycle === 'yearly') return sum + amount / 12
-      if (sub.cycle === 'weekly') return sum + amount * 4.33
-      return sum + amount
-    }, 0)
+  const handleEdit   = (s) => { setEditingSub(s); setModalOpen(true) }
+  const handleAdd    = () =>  { setEditingSub(null); setModalOpen(true) }
+  const handleDelete = (s) => { setSubToDelete(s); setDeleteOpen(true) }
+  const handleSave   = (data) => { if (editingSub) updateSubscription(editingSub.id, data); else addSubscription(data) }
+  const handleAutopay = (s) => updateSubscription(s.id, { autopay: !s.autopay })
 
-    const currency = filteredSubs[0]?.currency || 'INR'
-
-    return {
-      total: filteredSubs.length,
-      activeCount: filteredSubs.filter((s) => s.status === 'active').length,
-      totalMonthly,
-      currency,
-    }
-  }, [filteredSubs])
-
-  const handleEditClick = (sub) => { setEditingSub(sub); setModalOpen(true) }
-  const handleAddClick = () => { setEditingSub(null); setModalOpen(true) }
-  const handleDeleteClick = (sub) => { setSubToDelete(sub); setDeleteConfirmOpen(true) }
-
-  const handleSaveSubscription = (data) => {
-    if (editingSub) updateSubscription(editingSub.id, data)
-    else addSubscription(data)
+  // CSV Export
+  const handleExport = () => {
+    const headers = ['Name', 'Category', 'Amount', 'Currency', 'Cycle', 'Renewal Date', 'Autopay', 'Status', 'Payment Method', 'Notes']
+    const rows = subs.map((s) => [
+      s.name, s.category, s.amount, s.currency || 'INR',
+      s.cycle, s.renewalDate, s.autopay ? 'Yes' : 'No',
+      s.status, s.payment_method || '', s.notes || '',
+    ])
+    const csv = [headers, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    a.href = url; a.download = `sublytics-export-${new Date().toISOString().split('T')[0]}.csv`
+    a.click(); URL.revokeObjectURL(url)
   }
 
-  const handleConfirmDelete = () => {
-    if (subToDelete) { deleteSubscription(subToDelete.id); setSubToDelete(null) }
-  }
-
-  const handleAutopayToggle = (sub) => {
-    updateSubscription(sub.id, { autopay: !sub.autopay })
-  }
+  const daysUntil = (d) => Math.ceil((new Date(d) - new Date()) / 86400000)
 
   return (
-    <div className="space-y-8 animate-fade-in">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }} className="animate-fade-in">
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-text-primary">Subscriptions</h1>
-          <p className="text-sm text-text-secondary mt-1">
-            Manage all your recurring services and billing schedules.
-          </p>
+          <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-1)', letterSpacing: '-0.03em', fontFamily: 'var(--font-display)' }}>Subscriptions</h1>
+          <p style={{ fontSize: '0.875rem', color: 'var(--text-3)', marginTop: '0.2rem' }}>Manage all your recurring services and billing schedules</p>
         </div>
-        <button onClick={handleAddClick} className="btn btn-primary self-start sm:self-auto">
-          <Plus className="w-4 h-4" />
-          Add Subscription
-        </button>
+        <div style={{ display: 'flex', gap: '0.625rem' }}>
+          <button onClick={handleExport} className="btn btn-secondary" style={{ gap: '0.45rem', fontSize: '0.8125rem' }}>
+            <Download size={15} /> Export CSV
+          </button>
+          <button onClick={handleAdd} className="btn btn-primary">
+            <Plus size={16} /> Add Subscription
+          </button>
+        </div>
       </div>
 
-      {/* Filters */}
-      <div className="card p-5 flex flex-col xl:flex-row xl:items-center gap-4">
-        <div className="relative flex-1">
-          <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
-            <Search className="w-4 h-4" />
-          </span>
-          <input
-            type="text"
-            placeholder="Search by name…"
-            className="input pl-10"
-            value={filters.search}
-            onChange={(e) => setFilters({ search: e.target.value })}
-          />
-        </div>
+      {/* Quick stats */}
+      <div style={{ display: 'flex', gap: '1.25rem', padding: '0.875rem 1.25rem', background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-lg)', boxShadow: 'var(--shadow-xs)', flexWrap: 'wrap' }}>
+        {[
+          { icon: Hash,        label: 'Total',         val: `${stats.total} subscriptions` },
+          { icon: CheckCircle2,label: 'Active',        val: stats.active, sep: true },
+          { icon: TrendingUp,  label: 'Monthly Spend', val: formatAmount(stats.monthly, 'INR'), sep: true },
+        ].map(({ icon: Icon, label, val, sep }) => (
+          <React.Fragment key={label}>
+            {sep && <div style={{ width: 1, height: 32, background: 'var(--border)', alignSelf: 'center', flexShrink: 0 }} />}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
+              <div style={{ width: 30, height: 30, borderRadius: 'var(--r-md)', background: 'var(--accent-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Icon size={14} color="var(--accent)" />
+              </div>
+              <div>
+                <p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-3)' }}>{label}</p>
+                <p style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-1)', lineHeight: 1.2 }}>{val}</p>
+              </div>
+            </div>
+          </React.Fragment>
+        ))}
+      </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5 text-text-secondary">
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span className="text-xs font-bold uppercase tracking-wider">Filter:</span>
+      {/* Filters bar */}
+      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)', padding: '1rem 1.25rem', boxShadow: 'var(--shadow-xs)' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          {/* Search */}
+          <div style={{ position: 'relative', flex: '1', minWidth: 180 }}>
+            <Search size={15} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-3)', pointerEvents: 'none' }} />
+            <input type="text" placeholder="Search subscriptions..." className="input"
+              style={{ paddingLeft: '2.5rem', fontSize: '0.875rem' }}
+              value={filters.search} onChange={(e) => setFilters({ search: e.target.value })} />
           </div>
 
-          <select
-            className="input py-1.5 text-xs max-w-[140px]"
-            value={filters.category}
-            onChange={(e) => setFilters({ category: e.target.value })}
-          >
-            <option value="all">All Categories</option>
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-
-          <select
-            className="input py-1.5 text-xs max-w-[130px]"
-            value={filters.cycle}
-            onChange={(e) => setFilters({ cycle: e.target.value })}
-          >
-            <option value="all">All Cycles</option>
-            <option value="weekly">Weekly</option>
-            <option value="monthly">Monthly</option>
-            <option value="yearly">Yearly</option>
-          </select>
-
-          <select
-            className="input py-1.5 text-xs max-w-[120px]"
-            value={filters.status}
-            onChange={(e) => setFilters({ status: e.target.value })}
-          >
-            <option value="all">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="expired">Expired</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-
-          <div className="flex items-center gap-2">
-            <ArrowUpDown className="w-3.5 h-3.5 text-text-secondary" />
-            <select
-              className="input py-1.5 text-xs max-w-[155px]"
-              value={filters.sort}
-              onChange={(e) => setFilters({ sort: e.target.value })}
-            >
+          {/* Filter toggles */}
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <select className="input" style={{ fontSize: '0.8125rem', width: 'auto', minWidth: 130 }} value={filters.category} onChange={(e) => setFilters({ category: e.target.value })}>
+              <option value="all">All Categories</option>
+              {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <select className="input" style={{ fontSize: '0.8125rem', width: 'auto', minWidth: 120 }} value={filters.cycle} onChange={(e) => setFilters({ cycle: e.target.value })}>
+              <option value="all">All Cycles</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+            <select className="input" style={{ fontSize: '0.8125rem', width: 'auto', minWidth: 120 }} value={filters.status} onChange={(e) => setFilters({ status: e.target.value })}>
+              <option value="all">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="cancelled">Cancelled</option>
+              <option value="expired">Expired</option>
+            </select>
+            <select className="input" style={{ fontSize: '0.8125rem', width: 'auto', minWidth: 150 }} value={filters.sort} onChange={(e) => setFilters({ sort: e.target.value })}>
               <option value="nearest_renewal">Nearest Renewal</option>
               <option value="highest_cost">Highest Cost</option>
               <option value="inactive">Inactive First</option>
-              <option value="autopay">Autopay Enabled</option>
+              <option value="autopay">Autopay First</option>
             </select>
           </div>
         </div>
       </div>
 
-      {/* Summary Stats Bar */}
-      {summaryStats && (
-        <div className="flex items-center gap-6 px-5 py-3.5 rounded-xl bg-slate-900/40 border border-border-default/30">
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-accent/10 text-accent">
-              <Hash className="w-3.5 h-3.5" />
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">Total</p>
-              <p className="text-sm font-extrabold text-text-primary">{summaryStats.total} <span className="text-text-secondary font-medium text-xs">subscriptions</span></p>
-            </div>
-          </div>
-
-          <div className="w-px h-8 bg-border-default/30" />
-
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-success/10 text-success">
-              <RefreshCw className="w-3.5 h-3.5" />
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">Active</p>
-              <p className="text-sm font-extrabold text-text-primary">{summaryStats.activeCount}</p>
-            </div>
-          </div>
-
-          <div className="w-px h-8 bg-border-default/30" />
-
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-accent/10 text-accent">
-              <TrendingUp className="w-3.5 h-3.5" />
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">Monthly Spend</p>
-              <p className="text-sm font-extrabold text-text-primary">{formatLocalValue(summaryStats.totalMonthly, summaryStats.currency)}</p>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Table */}
-      <div className="card overflow-hidden">
-        {filteredSubs.length === 0 ? (
-          <div className="p-28 text-center flex flex-col items-center justify-center space-y-6">
-            <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-slate-800 to-slate-900 border border-border-default/60 flex items-center justify-center text-text-secondary/25 shadow-lg">
-              <Receipt className="w-12 h-12" />
+      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)', boxShadow: 'var(--shadow-sm)', overflow: 'hidden' }}>
+        {subs.length === 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '5rem 2rem', textAlign: 'center' }}>
+            <div style={{ width: 72, height: 72, borderRadius: 'var(--r-2xl)', background: 'var(--accent-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.25rem', boxShadow: '0 0 0 8px rgba(99,102,241,0.06)' }}>
+              <Receipt size={30} color="var(--accent)" />
             </div>
-            <div>
-              <h3 className="text-2xl font-bold text-text-primary">No Subscriptions Found</h3>
-              <p className="text-sm text-text-secondary max-w-lg mt-3 leading-relaxed">
-                Adjust your filters or add a new subscription to get started tracking your recurring expenses and stay on top of your spending.
-              </p>
-            </div>
-            <button onClick={handleAddClick} className="btn btn-primary mt-4 px-8 py-2.5 text-sm">
-              <Plus className="w-4 h-4" /> Add your first subscription
-            </button>
+            <h3 style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--text-1)', marginBottom: '0.5rem' }}>No subscriptions found</h3>
+            <p style={{ fontSize: '0.875rem', color: 'var(--text-3)', maxWidth: 360, lineHeight: 1.65, marginBottom: '1.5rem' }}>Adjust your filters or add your first subscription to start tracking your spending.</p>
+            <button onClick={handleAdd} className="btn btn-primary"><Plus size={16} /> Add your first subscription</button>
           </div>
         ) : (
-          <div className="overflow-x-auto -mx-6">
-            <div className="inline-block min-w-full align-middle px-6">
-              <table className="min-w-full divide-y divide-border-default/30">
-                <thead>
-                  <tr className="text-left text-[11px] font-bold text-text-secondary uppercase tracking-wider">
-                    <th className="pb-4 pt-2">Service</th>
-                    <th className="pb-4 pt-2">Category</th>
-                    <th className="pb-4 pt-2">Cycle</th>
-                    <th className="pb-4 pt-2">Renewal</th>
-                    <th className="pb-4 pt-2 text-center">Autopay</th>
-                    <th className="pb-4 pt-2">Payment</th>
-                    <th className="pb-4 pt-2">Status</th>
-                    <th className="pb-4 pt-2 text-right">Amount</th>
-                    <th className="pb-4 pt-2 text-center">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-default/15">
-                  {filteredSubs.map((sub) => (
-                    <tr key={sub.id} className="text-xs hover:bg-slate-900/30 transition-colors group">
-                      {/* Service */}
-                      <td className="py-5">
-                        <div className="flex items-center gap-3.5">
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 700 }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                  {['Service', 'Category', 'Cycle', 'Renewal', 'Autopay', 'Status', 'Amount', 'Actions'].map((h) => (
+                    <th key={h} style={{ padding: '0.875rem 1rem', textAlign: h === 'Amount' ? 'right' : h === 'Autopay' || h === 'Actions' ? 'center' : 'left', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-3)', background: 'var(--bg-muted)', whiteSpace: 'nowrap' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {subs.map((sub, idx) => {
+                  const days = daysUntil(sub.renewalDate)
+                  const sc   = STATUS_CONFIG[sub.status] || STATUS_CONFIG.active
+                  const StatusIcon = sc.icon
+                  return (
+                    <tr key={sub.id} style={{ borderBottom: '1px solid var(--border)', transition: 'background 0.15s ease' }}
+                      onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-muted)'}
+                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                    >
+                      <td style={{ padding: '0.875rem 1rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                           <ServiceAvatar name={sub.name} category={sub.category} size="md" />
                           <div>
-                            <p className="font-bold text-sm text-text-primary">{sub.name}</p>
+                            <p style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-1)', lineHeight: 1.2 }}>{sub.name}</p>
                             {sub.split_count > 1 && (
-                              <p className="text-[10px] text-accent mt-0.5 font-medium">
-                                Split × {sub.split_count}
-                              </p>
+                              <p style={{ fontSize: '0.7rem', color: 'var(--accent)', fontWeight: 600, marginTop: '0.1rem' }}>Split \u00d7 {sub.split_count}</p>
                             )}
                           </div>
                         </div>
                       </td>
-
-                      {/* Category */}
-                      <td className="py-5">
-                        <span className={`badge ${
-                          sub.category === 'Entertainment' ? 'badge-purple' :
-                          sub.category === 'Music' ? 'badge-pink' :
-                          sub.category === 'Cloud Storage' ? 'badge-cyan' :
-                          sub.category === 'Education' ? 'badge-warning' :
-                          'badge-blue'
-                        }`}>
-                          {sub.category}
-                        </span>
+                      <td style={{ padding: '0.875rem 1rem' }}>
+                        <span className={`badge ${CAT_BADGE[sub.category] || 'badge-gray'}`}>{sub.category}</span>
                       </td>
-
-                      <td className="py-5 text-text-secondary font-semibold">{sub.cycle}</td>
-                      <td className="py-5 text-text-secondary">{sub.renewalDate}</td>
-
-                      {/* Autopay toggle */}
-                      <td className="py-5 text-center">
-                        <button
-                          onClick={() => handleAutopayToggle(sub)}
-                          title={sub.autopay ? 'Disable Autopay' : 'Enable Autopay'}
-                          className={`p-1.5 rounded-lg transition-all border ${
-                            sub.autopay
-                              ? 'text-success bg-success/10 border-success/20 hover:bg-success/20'
-                              : 'text-text-secondary bg-slate-950/40 border-border-default hover:bg-slate-800'
-                          }`}
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
+                      <td style={{ padding: '0.875rem 1rem', fontSize: '0.8125rem', color: 'var(--text-2)', fontWeight: 500 }}>{sub.cycle}</td>
+                      <td style={{ padding: '0.875rem 1rem' }}>
+                        <p style={{ fontSize: '0.8125rem', color: 'var(--text-1)', fontWeight: 500 }}>{sub.renewalDate}</p>
+                        <p style={{ fontSize: '0.7rem', marginTop: '0.1rem', fontWeight: 600, color: days < 0 ? 'var(--danger)' : days <= 3 ? 'var(--danger)' : days <= 7 ? 'var(--warning)' : 'var(--text-3)' }}>
+                          {days < 0 ? 'Overdue' : days === 0 ? 'Today!' : `${days}d left`}
+                        </p>
+                      </td>
+                      <td style={{ padding: '0.875rem 1rem', textAlign: 'center' }}>
+                        <button onClick={() => handleAutopay(sub)} title={sub.autopay ? 'Disable Autopay' : 'Enable Autopay'} style={{
+                          padding: '0.35rem 0.6rem', borderRadius: 'var(--r-md)', cursor: 'pointer', border: 'none',
+                          background: sub.autopay ? 'var(--success-bg)' : 'var(--bg-muted)',
+                          color: sub.autopay ? 'var(--success)' : 'var(--text-3)',
+                          fontSize: '0.7rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.3rem',
+                          transition: 'all 0.15s ease',
+                        }}>
+                          <RefreshCw size={12} /> {sub.autopay ? 'ON' : 'OFF'}
                         </button>
                       </td>
-
-                      <td className="py-5 text-text-secondary font-medium">
-                        {sub.payment_method || 'Visa ending 4832'}
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-5">
-                        <span className={`badge ${
-                          sub.status === 'active' ? 'badge-success' :
-                          sub.status === 'expired' ? 'badge-danger' :
-                          'badge-gray'
-                        }`}>
-                          {sub.status}
+                      <td style={{ padding: '0.875rem 1rem' }}>
+                        <span className={`badge ${sc.cls}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                          <StatusIcon size={10} />{sc.label}
                         </span>
                       </td>
-
-                      {/* Amount */}
-                      <td className="py-5 text-right font-extrabold text-text-primary text-sm">
-                        {formatLocalValue(sub.amount, sub.currency)}
-                        {sub.split_count > 1 && (
-                          <span className="block text-[9px] text-accent font-semibold mt-0.5">
-                            ({formatLocalValue(sub.amount / sub.split_count, sub.currency)} share)
-                          </span>
-                        )}
+                      <td style={{ padding: '0.875rem 1rem', textAlign: 'right' }}>
+                        <p style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-1)', lineHeight: 1.2 }}>
+                          {formatLocalValue(sub.amount, sub.currency)}
+                        </p>
+                        <p style={{ fontSize: '0.7rem', color: 'var(--text-3)', fontWeight: 400 }}>
+                          /{sub.cycle === 'Monthly' ? 'mo' : sub.cycle === 'Yearly' ? 'yr' : 'wk'}
+                        </p>
                       </td>
-
-                      {/* Actions */}
-                      <td className="py-5 text-center">
-                        <div className="flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button
-                            onClick={() => handleEditClick(sub)}
-                            className="p-2 rounded-lg text-text-secondary hover:text-accent hover:bg-accent/10 transition-all"
-                            title="Edit"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
+                      <td style={{ padding: '0.875rem 1rem', textAlign: 'center' }}>
+                        <div style={{ display: 'flex', gap: '0.375rem', justifyContent: 'center' }}>
+                          <button onClick={() => handleEdit(sub)} style={{
+                            width: 30, height: 30, borderRadius: 'var(--r-md)', border: '1px solid var(--border)',
+                            background: 'var(--bg-surface)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            color: 'var(--text-3)', transition: 'all 0.15s ease',
+                          }}
+                          onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--border-accent)'; e.currentTarget.style.color = 'var(--accent)'; e.currentTarget.style.background = 'var(--accent-bg)'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.color = 'var(--text-3)'; e.currentTarget.style.background = 'var(--bg-surface)'; }}
+                          title="Edit">
+                            <Edit2 size={13} />
                           </button>
-                          <button
-                            onClick={() => handleDeleteClick(sub)}
-                            className="p-2 rounded-lg text-text-secondary hover:text-danger hover:bg-danger/10 transition-all"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
+                          <button onClick={() => handleDelete(sub)} style={{
+                            width: 30, height: 30, borderRadius: 'var(--r-md)', border: '1px solid var(--border)',
+                            background: 'var(--bg-surface)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            color: 'var(--text-3)', transition: 'all 0.15s ease',
+                          }}
+                          onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'rgba(239,68,68,0.3)'; e.currentTarget.style.color = 'var(--danger)'; e.currentTarget.style.background = 'var(--danger-bg)'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.color = 'var(--text-3)'; e.currentTarget.style.background = 'var(--bg-surface)'; }}
+                          title="Delete">
+                            <Trash2 size={13} />
                           </button>
                         </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
 
-      {/* Summary footer */}
-      {filteredSubs.length > 0 && (
-        <p className="text-xs text-text-secondary text-right">
-          Showing {filteredSubs.length} subscription{filteredSubs.length !== 1 ? 's' : ''}
+      {subs.length > 0 && (
+        <p style={{ fontSize: '0.75rem', color: 'var(--text-3)', textAlign: 'right' }}>
+          Showing {subs.length} subscription{subs.length !== 1 ? 's' : ''}
         </p>
       )}
 
-      {/* Modals */}
-      <SubscriptionModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        subscription={editingSub}
-        onSave={handleSaveSubscription}
-      />
+      <SubscriptionModal isOpen={modalOpen} onClose={() => setModalOpen(false)} subscription={editingSub} onSave={handleSave} />
       <ConfirmDialog
-        isOpen={deleteConfirmOpen}
-        onClose={() => setDeleteConfirmOpen(false)}
-        onConfirm={handleConfirmDelete}
+        isOpen={deleteOpen} onClose={() => setDeleteOpen(false)}
+        onConfirm={() => { deleteSubscription(subToDelete.id); setSubToDelete(null) }}
         title="Delete Subscription"
-        message={`Are you sure you want to delete ${subToDelete?.name}? This cannot be undone.`}
-        confirmText="Delete"
-        variant="danger"
+        message={`Are you sure you want to delete "${subToDelete?.name}"? This action cannot be undone.`}
+        confirmText="Delete" variant="danger"
       />
     </div>
   )

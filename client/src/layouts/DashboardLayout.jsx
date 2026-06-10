@@ -1,222 +1,245 @@
 import React, { useState, useEffect } from 'react'
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard,
-  CreditCard,
-  Bell,
-  LogOut,
-  Menu,
-  X,
-  ChevronLeft,
-  ChevronRight,
-  Globe,
-  Check,
-  Wallet,
+  LayoutDashboard, CreditCard, Bell, LogOut,
+  Menu, X, ChevronLeft, ChevronRight,
+  Globe, Check, Wallet, TrendingUp, Settings,
 } from 'lucide-react'
 import useAuthStore from '../store/authStore'
 import useSubscriptionStore from '../store/subscriptionStore'
 
 export default function DashboardLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
-  const [currencyDropdownOpen, setCurrencyDropdownOpen] = useState(false)
+  const [mobileOpen, setMobileOpen]             = useState(false)
+  const [notifOpen, setNotifOpen]               = useState(false)
+  const [currOpen, setCurrOpen]                 = useState(false)
 
-  const user = useAuthStore((s) => s.user)
+  const user   = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
-  const {
-    currency,
-    setCurrency,
-    notifications,
-    markAllNotificationsRead,
-    clearNotification,
-    fetchSubscriptions,
-  } = useSubscriptionStore()
+  const { currency, setCurrency, notifications, markAllNotificationsRead, clearNotification, fetchSubscriptions } = useSubscriptionStore()
 
-  const navigate = useNavigate()
-  const location = useLocation()
+  const navigate  = useNavigate()
+  const location  = useLocation()
 
-  useEffect(() => {
-    fetchSubscriptions()
-  }, [])
+  useEffect(() => { fetchSubscriptions() }, [])
 
-  const handleLogout = () => {
-    logout()
-    navigate('/')
-  }
+  const handleLogout = () => { logout(); navigate('/') }
 
-  const menuItems = [
-    { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-    { name: 'Subscriptions', path: '/subscriptions', icon: CreditCard },
+  const navItems = [
+    { name: 'Dashboard',      path: '/dashboard',     icon: LayoutDashboard },
+    { name: 'Subscriptions',  path: '/subscriptions', icon: CreditCard      },
   ]
 
-  const getPageTitle = () => {
-    const current = menuItems.find((item) => item.path === location.pathname)
-    return current ? current.name : 'Sublytics'
-  }
+  const pageTitle = navItems.find((i) => i.path === location.pathname)?.name || 'Sublytics'
+  const unread    = notifications.filter((n) => !n.read).length
 
-  const unreadCount = notifications.filter((n) => !n.read).length
+  const initials = user?.name ? user.name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2) : 'SL'
 
   return (
-    <div className="flex min-h-screen bg-bg-primary text-text-primary bg-grid relative overflow-hidden">
-      {/* Background Nebulas */}
-      <div className="cyber-bg">
-        <div className="nebula-indigo"></div>
-        <div className="nebula-rose"></div>
-        <div className="nebula-cyan"></div>
-      </div>
+    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-page)', position: 'relative' }}>
 
       {/* Mobile overlay */}
       {mobileOpen && (
-        <div
-          className="fixed inset-0 bg-black/80 backdrop-blur-md z-40 lg:hidden animate-fade-in"
-          onClick={() => setMobileOpen(false)}
-        />
+        <div onClick={() => setMobileOpen(false)} style={{
+          position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.35)',
+          backdropFilter: 'blur(4px)', zIndex: 40,
+        }} className="animate-fade-in" />
       )}
 
-      {/* Sidebar */}
-      <aside
-        className={`fixed inset-y-0 left-0 glass-sidebar flex flex-col z-50 transition-all duration-300 ease-in-out lg:translate-x-0 lg:static lg:h-screen ${
-          sidebarCollapsed ? 'w-20' : 'w-64'
-        } ${mobileOpen ? 'translate-x-0 w-64' : '-translate-x-full'}`}
-      >
-        {/* Sidebar Header */}
-        <div className="h-16 px-5 border-b border-border-default flex items-center justify-between">
-          <div className="flex items-center gap-3 overflow-hidden">
-            <div className="p-2 rounded-xl bg-accent/10 border border-accent/20 text-accent flex-shrink-0">
-              <Wallet className="w-5 h-5" />
+      {/* ─── Sidebar ─── */}
+      <aside style={{
+        width: sidebarCollapsed ? 72 : 240,
+        minWidth: sidebarCollapsed ? 72 : 240,
+        background: 'var(--bg-surface)',
+        borderRight: '1px solid var(--border)',
+        display: 'flex',
+        flexDirection: 'column',
+        transition: 'width 0.3s cubic-bezier(0.16,1,0.3,1), min-width 0.3s cubic-bezier(0.16,1,0.3,1)',
+        zIndex: 50,
+        boxShadow: 'var(--shadow-sm)',
+        position: 'fixed',
+        top: 0, bottom: 0, left: 0,
+        transform: mobileOpen ? 'translateX(0)' : undefined,
+        overflow: 'hidden',
+      }} className="sidebar-el">
+
+        {/* Header */}
+        <div style={{
+          height: 64, padding: '0 1rem',
+          borderBottom: '1px solid var(--border)',
+          display: 'flex', alignItems: 'center',
+          justifyContent: sidebarCollapsed ? 'center' : 'space-between',
+          flexShrink: 0,
+        }}>
+          {!sidebarCollapsed && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+              <div style={{
+                width: 34, height: 34,
+                borderRadius: 'var(--r-md)',
+                background: 'linear-gradient(135deg, var(--accent), var(--purple))',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                flexShrink: 0,
+              }}>
+                <Wallet size={17} color="#fff" />
+              </div>
+              <span style={{ fontSize: '1.0625rem', fontWeight: 800, color: 'var(--text-1)', fontFamily: 'var(--font-display)', letterSpacing: '-0.03em' }}>Sublytics</span>
             </div>
-            {!sidebarCollapsed && (
-              <span className="text-lg font-bold tracking-tight text-text-primary gradient-text uppercase">
-                Sublytics
-              </span>
-            )}
-          </div>
-          <button
-            onClick={() => setMobileOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-slate-800"
-          >
-            <X className="w-5 h-5" />
+          )}
+          {sidebarCollapsed && (
+            <div style={{
+              width: 34, height: 34,
+              borderRadius: 'var(--r-md)',
+              background: 'linear-gradient(135deg, var(--accent), var(--purple))',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <Wallet size={17} color="#fff" />
+            </div>
+          )}
+          <button onClick={() => setMobileOpen(false)} style={{
+            display: 'none', background: 'none', border: 'none', cursor: 'pointer',
+            color: 'var(--text-2)', padding: '0.25rem', borderRadius: 'var(--r-sm)',
+          }} className="sidebar-close">
+            <X size={18} />
           </button>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 px-3 py-6 space-y-1.5 overflow-y-auto">
-          {menuItems.map((item) => {
-            const Icon = item.icon
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium transition-all group ${
-                    isActive
-                      ? 'bg-accent/15 text-accent border-l-4 border-accent rounded-l-none'
-                      : 'text-text-secondary hover:text-text-primary hover:bg-slate-900/60'
-                  }`
-                }
-              >
-                <Icon className="w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110" />
-                {(!sidebarCollapsed || mobileOpen) && (
-                  <span className="truncate">{item.name}</span>
-                )}
-              </NavLink>
-            )
-          })}
+        {/* Nav */}
+        <nav style={{ flex: 1, padding: '1rem 0.75rem', display: 'flex', flexDirection: 'column', gap: '0.25rem', overflowY: 'auto' }}>
+          {navItems.map(({ name, path, icon: Icon }) => (
+            <NavLink key={path} to={path} onClick={() => setMobileOpen(false)}
+              style={({ isActive }) => ({
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.75rem',
+                padding: sidebarCollapsed ? '0.7rem' : '0.65rem 0.875rem',
+                borderRadius: 'var(--r-md)',
+                textDecoration: 'none',
+                fontSize: '0.875rem',
+                fontWeight: isActive ? 600 : 500,
+                color: isActive ? 'var(--accent-dark)' : 'var(--text-2)',
+                background: isActive ? 'var(--accent-bg)' : 'transparent',
+                justifyContent: sidebarCollapsed ? 'center' : undefined,
+                transition: 'all 0.15s ease',
+                position: 'relative',
+              })}
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <span style={{
+                      position: 'absolute', left: 0, top: '20%', bottom: '20%',
+                      width: 3, background: 'var(--accent)', borderRadius: '0 99px 99px 0',
+                    }} />
+                  )}
+                  <Icon size={18} style={{ flexShrink: 0, opacity: isActive ? 1 : 0.7 }} />
+                  {!sidebarCollapsed && <span>{name}</span>}
+                </>
+              )}
+            </NavLink>
+          ))}
         </nav>
 
-        {/* Collapse button */}
-        <div className="hidden lg:block p-3 border-t border-border-default">
-          <button
-            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="w-full flex items-center justify-center p-2.5 rounded-xl bg-slate-950/40 border border-border-default/60 hover:border-accent/40 text-text-secondary hover:text-text-primary transition-colors"
+        {/* Collapse toggle */}
+        <div style={{ padding: '0.75rem', borderTop: '1px solid var(--border)' }} className="collapse-btn">
+          <button onClick={() => setSidebarCollapsed(!sidebarCollapsed)} style={{
+            width: '100%', padding: '0.55rem',
+            background: 'var(--bg-muted)', border: '1px solid var(--border)',
+            borderRadius: 'var(--r-md)', cursor: 'pointer',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            color: 'var(--text-3)', transition: 'all 0.15s ease',
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--border-accent)'; e.currentTarget.style.color = 'var(--accent)'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.color = 'var(--text-3)'; }}
           >
-            {sidebarCollapsed ? (
-              <ChevronRight className="w-4 h-4" />
-            ) : (
-              <ChevronLeft className="w-4 h-4" />
-            )}
+            {sidebarCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
           </button>
         </div>
 
-        {/* Profile card */}
-        <div className="p-4 border-t border-border-default bg-slate-950/20">
-          <div className="flex items-center gap-3 px-2 py-1.5 mb-3 overflow-hidden">
-            <div className="w-9 h-9 rounded-lg bg-accent/20 border border-accent/30 flex items-center justify-center text-accent font-bold uppercase select-none flex-shrink-0">
-              {user?.name ? user.name[0] : 'U'}
-            </div>
+        {/* Profile */}
+        <div style={{ padding: '0.875rem', borderTop: '1px solid var(--border)', background: 'var(--bg-muted)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: sidebarCollapsed ? 0 : '0.65rem', justifyContent: sidebarCollapsed ? 'center' : undefined }}>
+            <div style={{
+              width: 34, height: 34, borderRadius: 'var(--r-md)', flexShrink: 0,
+              background: 'linear-gradient(135deg, var(--accent-bg), var(--purple-bg))',
+              border: '2px solid var(--border-accent)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: '0.8rem', fontWeight: 700, color: 'var(--accent)',
+            }}>{initials}</div>
             {!sidebarCollapsed && (
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold truncate text-text-primary">
-                  {user?.name || 'User'}
-                </p>
-                <p className="text-[10px] text-text-secondary truncate">
-                  {user?.email || 'user@sublytics.com'}
-                </p>
+              <div style={{ minWidth: 0 }}>
+                <p style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.name || 'User'}</p>
+                <p style={{ fontSize: '0.7rem', color: 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user?.email || 'user@sublytics.com'}</p>
               </div>
             )}
           </div>
-          <button
-            onClick={handleLogout}
-            className={`w-full flex items-center ${sidebarCollapsed ? 'justify-center' : 'gap-3'} px-4 py-2.5 rounded-xl text-xs font-semibold text-text-secondary hover:text-danger hover:bg-danger/10 transition-colors`}
-          >
-            <LogOut className="w-4 h-4" />
-            {!sidebarCollapsed && <span>Logout</span>}
-          </button>
+          {!sidebarCollapsed && (
+            <button onClick={handleLogout} style={{
+              width: '100%', display: 'flex', alignItems: 'center', gap: '0.5rem',
+              padding: '0.5rem 0.75rem', borderRadius: 'var(--r-md)',
+              background: 'none', border: 'none', cursor: 'pointer',
+              fontSize: '0.8125rem', fontWeight: 500, color: 'var(--text-3)',
+              transition: 'all 0.15s ease',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--danger-bg)'; e.currentTarget.style.color = 'var(--danger)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = 'var(--text-3)'; }}
+            >
+              <LogOut size={15} /> Sign out
+            </button>
+          )}
         </div>
       </aside>
 
-      {/* Main content */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden z-10">
+      {/* ─── Main ─── */}
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, marginLeft: sidebarCollapsed ? 72 : 240, transition: 'margin-left 0.3s cubic-bezier(0.16,1,0.3,1)', height: '100vh', overflow: 'hidden' }}>
+
         {/* Header */}
-        <header className="h-16 border-b border-border-default bg-bg-primary/80 backdrop-blur-md px-6 flex items-center justify-between flex-shrink-0 z-30">
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-slate-900"
-            >
-              <Menu className="w-5 h-5" />
+        <header style={{
+          height: 64, flexShrink: 0,
+          background: 'var(--bg-surface)',
+          borderBottom: '1px solid var(--border)',
+          padding: '0 1.5rem',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          boxShadow: 'var(--shadow-xs)',
+          zIndex: 30,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+            <button onClick={() => setMobileOpen(true)} className="mobile-menu-btn" style={{
+              display: 'none', background: 'none', border: 'none', cursor: 'pointer',
+              color: 'var(--text-2)', padding: '0.35rem', borderRadius: 'var(--r-sm)',
+            }}>
+              <Menu size={20} />
             </button>
-            <h2 className="text-base font-bold tracking-tight text-text-primary">
-              {getPageTitle()}
-            </h2>
+            <div>
+              <h2 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-1)', letterSpacing: '-0.02em' }}>{pageTitle}</h2>
+              <p style={{ fontSize: '0.7rem', color: 'var(--text-3)', fontWeight: 500 }}>
+                {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* Currency Switcher */}
-            <div className="relative">
-              <button
-                onClick={() => setCurrencyDropdownOpen(!currencyDropdownOpen)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950/40 border border-border-default/60 hover:border-accent/40 text-xs font-semibold text-text-secondary hover:text-text-primary transition-all"
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            {/* Currency */}
+            <div style={{ position: 'relative' }}>
+              <button onClick={() => { setCurrOpen(!currOpen); setNotifOpen(false) }} style={{
+                display: 'flex', alignItems: 'center', gap: '0.4rem',
+                padding: '0.45rem 0.875rem', borderRadius: 'var(--r-md)',
+                background: 'var(--bg-muted)', border: '1px solid var(--border)',
+                cursor: 'pointer', fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-2)',
+                fontFamily: 'var(--font-body)', transition: 'all 0.15s ease',
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--border-accent)'}
+              onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border)'}
               >
-                <Globe className="w-3.5 h-3.5" />
-                <span>{currency}</span>
+                <Globe size={14} /> {currency}
               </button>
-
-              {currencyDropdownOpen && (
+              {currOpen && (
                 <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setCurrencyDropdownOpen(false)}
-                  />
-                  <div className="absolute right-0 mt-2 w-32 card p-2 border border-border-default/80 z-50 animate-slide-down bg-bg-sidebar">
-                    {['USD', 'INR', 'EUR', 'GBP'].map((curr) => (
-                      <button
-                        key={curr}
-                        onClick={() => {
-                          setCurrency(curr)
-                          setCurrencyDropdownOpen(false)
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2 text-xs rounded-lg hover:bg-slate-900 transition-colors ${
-                          currency === curr
-                            ? 'text-accent font-bold bg-accent/10'
-                            : 'text-text-secondary'
-                        }`}
-                      >
-                        <span>{curr}</span>
-                        {currency === curr && <Check className="w-3 h-3" />}
-                      </button>
+                  <div style={{ position: 'fixed', inset: 0, zIndex: 40 }} onClick={() => setCurrOpen(false)} />
+                  <div className="dropdown-panel animate-slide-down" style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', width: 120, zIndex: 50 }}>
+                    {['USD', 'INR', 'EUR', 'GBP'].map((c) => (
+                      <div key={c} className={`dropdown-item ${currency === c ? 'active' : ''}`} onClick={() => { setCurrency(c); setCurrOpen(false) }}>
+                        {c} {currency === c && <Check size={12} />}
+                      </div>
                     ))}
                   </div>
                 </>
@@ -224,71 +247,45 @@ export default function DashboardLayout() {
             </div>
 
             {/* Notifications */}
-            <div className="relative">
-              <button
-                onClick={() => setNotificationsOpen(!notificationsOpen)}
-                className="p-2 rounded-xl text-text-secondary hover:text-text-primary hover:bg-slate-900 transition-colors relative"
+            <div style={{ position: 'relative' }}>
+              <button onClick={() => { setNotifOpen(!notifOpen); setCurrOpen(false) }} style={{
+                position: 'relative', width: 38, height: 38, borderRadius: 'var(--r-md)',
+                background: 'var(--bg-muted)', border: '1px solid var(--border)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                cursor: 'pointer', transition: 'all 0.15s ease', color: 'var(--text-2)',
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--border-accent)'}
+              onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border)'}
               >
-                <Bell className="w-5 h-5" />
-                {unreadCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-danger text-[9px] font-bold text-white flex items-center justify-center border border-bg-primary animate-pulse">
-                    {unreadCount}
-                  </span>
-                )}
+                <Bell size={16} />
+                {unread > 0 && <span className="notif-dot" />}
               </button>
-
-              {notificationsOpen && (
+              {notifOpen && (
                 <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setNotificationsOpen(false)}
-                  />
-                  <div className="absolute right-0 mt-2 w-80 card shadow-2xl p-4 border border-border-default/80 z-50 animate-slide-down bg-bg-sidebar">
-                    <div className="flex items-center justify-between pb-3 border-b border-border-default/50 mb-3">
-                      <span className="text-xs font-bold text-text-primary">
-                        Notifications
-                      </span>
-                      <button
-                        onClick={markAllNotificationsRead}
-                        className="text-[10px] text-accent font-semibold hover:underline"
-                      >
-                        Mark all read
-                      </button>
+                  <div style={{ position: 'fixed', inset: 0, zIndex: 40 }} onClick={() => setNotifOpen(false)} />
+                  <div className="dropdown-panel animate-slide-down" style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', width: 320, zIndex: 50 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.875rem 1rem 0.5rem', borderBottom: '1px solid var(--border)' }}>
+                      <span style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-1)' }}>Notifications</span>
+                      <button onClick={markAllNotificationsRead} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent)' }}>Mark all read</button>
                     </div>
-                    <div className="space-y-2.5 max-h-64 overflow-y-auto">
-                      {notifications.map((n) => (
-                        <div
-                          key={n.id}
-                          className={`p-2.5 rounded-xl border transition-all ${
-                            n.read
-                              ? 'bg-slate-950/20 border-border-default/20'
-                              : 'bg-accent/5 border-accent/20'
-                          }`}
-                        >
-                          <div className="flex justify-between items-start">
-                            <h4 className="text-xs font-bold text-text-primary">
-                              {n.title}
-                            </h4>
-                            <button
-                              onClick={() => clearNotification(n.id)}
-                              className="text-[9px] text-text-secondary hover:text-danger"
-                            >
-                              ✕
-                            </button>
+                    <div style={{ maxHeight: 300, overflowY: 'auto', padding: '0.5rem' }}>
+                      {notifications.length === 0 ? (
+                        <p style={{ textAlign: 'center', padding: '1.5rem', fontSize: '0.8125rem', color: 'var(--text-3)' }}>No notifications</p>
+                      ) : notifications.map((n) => (
+                        <div key={n.id} style={{
+                          padding: '0.75rem', borderRadius: 'var(--r-md)',
+                          background: n.read ? 'transparent' : 'var(--accent-bg)',
+                          border: n.read ? 'none' : '1px solid rgba(99,102,241,0.15)',
+                          marginBottom: '0.375rem',
+                        }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                            <p style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-1)' }}>{n.title}</p>
+                            <button onClick={() => clearNotification(n.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', fontSize: '0.75rem', lineHeight: 1, marginLeft: '0.5rem' }}>✕</button>
                           </div>
-                          <p className="text-[10px] text-text-secondary mt-1">
-                            {n.message}
-                          </p>
-                          <span className="text-[8px] text-accent mt-2 block">
-                            {n.time}
-                          </span>
+                          <p style={{ fontSize: '0.75rem', color: 'var(--text-2)', marginTop: '0.2rem' }}>{n.message}</p>
+                          <span style={{ fontSize: '0.6875rem', color: 'var(--text-3)', marginTop: '0.25rem', display: 'block' }}>{n.time}</span>
                         </div>
                       ))}
-                      {notifications.length === 0 && (
-                        <p className="text-xs text-text-secondary text-center py-4">
-                          No notifications yet.
-                        </p>
-                      )}
                     </div>
                   </div>
                 </>
@@ -297,37 +294,44 @@ export default function DashboardLayout() {
           </div>
         </header>
 
-        {/* Page content */}
-        <main className="flex-1 overflow-y-auto p-6">
-          <div
-            key={location.pathname}
-            className="max-w-7xl mx-auto space-y-6 animate-page-enter"
-          >
+        {/* Page Content */}
+        <main style={{ flex: 1, overflowY: 'auto', padding: '1.5rem' }}>
+          <div key={location.pathname} style={{ maxWidth: 1280, margin: '0 auto' }} className="animate-page-enter">
             <Outlet />
           </div>
         </main>
       </div>
 
       {/* Mobile bottom nav */}
-      <nav className="fixed bottom-0 left-0 right-0 h-16 bg-bg-sidebar border-t border-border-default/80 flex items-center justify-around z-40 lg:hidden backdrop-blur-md">
-        {menuItems.map((item) => {
-          const Icon = item.icon
-          return (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              className={({ isActive }) =>
-                `flex flex-col items-center justify-center gap-1 text-[9px] font-bold ${
-                  isActive ? 'text-accent' : 'text-text-secondary'
-                }`
-              }
-            >
-              <Icon className="w-5 h-5" />
-              <span>{item.name.split(' ')[0]}</span>
-            </NavLink>
-          )
-        })}
+      <nav className="mobile-bottom-nav" style={{
+        position: 'fixed', bottom: 0, left: 0, right: 0,
+        background: 'var(--bg-surface)', borderTop: '1px solid var(--border)',
+        display: 'none', alignItems: 'center', justifyContent: 'space-around',
+        height: 60, zIndex: 40, boxShadow: '0 -4px 12px rgba(15,23,42,0.08)',
+      }}>
+        {navItems.map(({ name, path, icon: Icon }) => (
+          <NavLink key={path} to={path} style={({ isActive }) => ({
+            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem',
+            textDecoration: 'none', fontSize: '0.65rem', fontWeight: 600,
+            color: isActive ? 'var(--accent)' : 'var(--text-3)',
+          })}>
+            {({ isActive }) => (<><Icon size={20} style={{ opacity: isActive ? 1 : 0.6 }} /><span>{name.split(' ')[0]}</span></>)}
+          </NavLink>
+        ))}
       </nav>
+
+      <style>{`
+        @media (max-width: 1023px) {
+          .sidebar-el { transform: translateX(-100%); }
+          .sidebar-el.open { transform: translateX(0) !important; }
+          .collapse-btn { display: none !important; }
+          .mobile-bottom-nav { display: flex !important; }
+          .mobile-menu-btn { display: flex !important; }
+          .sidebar-close { display: flex !important; }
+          main { padding-bottom: 4.5rem !important; }
+          div[style*='margin-left'] { margin-left: 0 !important; }
+        }
+      `}</style>
     </div>
   )
 }

@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
     email_notifications TINYINT(1) DEFAULT 1,
     sms_notifications   TINYINT(1) DEFAULT 0,
     reminder_days       INT DEFAULT 3,
+    monthly_budget      DECIMAL(10,2) DEFAULT 5000.00,
     phone               VARCHAR(20),
     created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_users_email (email),
@@ -67,3 +68,8 @@ CREATE TABLE IF NOT EXISTS notifications (
     INDEX idx_notifications_user_id (user_id),
     INDEX idx_notifications_subscription_id (subscription_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ============================================================
+-- ADD monthly_budget column to existing users table (if upgrading)
+-- ============================================================
+ALTER TABLE users ADD COLUMN IF NOT EXISTS monthly_budget DECIMAL(10,2) DEFAULT 5000.00;

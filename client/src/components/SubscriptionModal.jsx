@@ -1,195 +1,153 @@
 import React, { useState, useEffect } from 'react'
-import { X, Calendar, RefreshCw, DollarSign, Users } from 'lucide-react'
+import { X, Calendar, RefreshCw, DollarSign, Users, Tag, CreditCard } from 'lucide-react'
 import useSubscriptionStore from '../store/subscriptionStore'
 
 const CATEGORIES = [
-  'Entertainment',
-  'Music',
-  'Productivity',
-  'Cloud Storage',
-  'Education',
-  'Fitness',
-  'News',
-  'Utilities',
-  'Other',
+  'Entertainment', 'Music', 'Productivity', 'Cloud Storage',
+  'Design', 'Education', 'Fitness', 'News', 'Utilities', 'Other',
 ]
+
+const S = {
+  label: {
+    display: 'block', fontSize: '0.75rem', fontWeight: 600,
+    color: 'var(--text-2)', marginBottom: '0.4rem', letterSpacing: '0.01em',
+  },
+  row2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' },
+  row3: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.875rem' },
+  section: {
+    background: 'var(--bg-muted)', border: '1px solid var(--border)',
+    borderRadius: 'var(--r-lg)', padding: '1rem',
+  },
+}
 
 export default function SubscriptionModal({ isOpen, onClose, subscription, onSave }) {
   const { currency: globalCurrency } = useSubscriptionStore()
 
-  const [name, setName] = useState('')
-  const [amount, setAmount] = useState('')
-  const [cycle, setCycle] = useState('Monthly')
-  const [category, setCategory] = useState('Entertainment')
-  const [renewalDate, setRenewalDate] = useState('')
-  const [autopay, setAutopay] = useState(false)
-  const [notes, setNotes] = useState('')
-  const [currency, setCurrency] = useState('USD')
+  const [name,          setName]          = useState('')
+  const [amount,        setAmount]        = useState('')
+  const [cycle,         setCycle]         = useState('Monthly')
+  const [category,      setCategory]      = useState('Entertainment')
+  const [renewalDate,   setRenewalDate]   = useState('')
+  const [autopay,       setAutopay]       = useState(false)
+  const [notes,         setNotes]         = useState('')
+  const [currency,      setCurrency]      = useState('INR')
   const [paymentMethod, setPaymentMethod] = useState('Visa ending 4832')
-  const [splitCount, setSplitCount] = useState(1)
-  const [status, setStatus] = useState('active')
+  const [splitCount,    setSplitCount]    = useState(1)
+  const [status,        setStatus]        = useState('active')
 
   useEffect(() => {
     if (subscription) {
-      setName(subscription.name)
-      setAmount(subscription.amount.toString())
-      setCycle(subscription.cycle)
-      setCategory(subscription.category)
-      setRenewalDate(subscription.renewalDate || '')
+      setName(subscription.name || '')
+      setAmount(subscription.amount?.toString() || '')
+      setCycle(subscription.cycle || subscription.billing_cycle || 'Monthly')
+      setCategory(subscription.category || 'Entertainment')
+      setRenewalDate(subscription.renewalDate || subscription.renewal_date || '')
       setAutopay(!!subscription.autopay)
       setNotes(subscription.notes || '')
-      setCurrency(subscription.currency || 'USD')
+      setCurrency(subscription.currency || 'INR')
       setPaymentMethod(subscription.payment_method || 'Visa ending 4832')
       setSplitCount(subscription.split_count || 1)
       setStatus(subscription.status || 'active')
     } else {
-      setName('')
-      setAmount('')
-      setCycle('Monthly')
-      setCategory('Entertainment')
+      setName(''); setAmount(''); setCycle('Monthly'); setCategory('Entertainment')
       setRenewalDate(new Date().toISOString().split('T')[0])
-      setAutopay(false)
-      setNotes('')
-      setCurrency(globalCurrency || 'USD')
-      setPaymentMethod('Visa ending 4832')
-      setSplitCount(1)
-      setStatus('active')
+      setAutopay(false); setNotes(''); setCurrency(globalCurrency || 'INR')
+      setPaymentMethod('Visa ending 4832'); setSplitCount(1); setStatus('active')
     }
   }, [subscription, isOpen, globalCurrency])
 
   if (!isOpen) return null
 
-  const individualShare =
-    splitCount > 1 && amount
-      ? (parseFloat(amount) / splitCount).toFixed(2)
-      : amount
-
-  const currencySymbol = { USD: '$', INR: '₹', EUR: '€', GBP: '£' }[currency] || '$'
+  const sym  = { USD: '$', INR: '\u20b9', EUR: '\u20ac', GBP: '\u00a3' }[currency] || '$'
+  const share = splitCount > 1 && amount ? (parseFloat(amount) / splitCount).toFixed(0) : null
 
   const handleSubmit = (e) => {
     e.preventDefault()
     if (!name || !amount || !renewalDate) return
-    onSave({
-      name,
-      amount: parseFloat(amount),
-      cycle,
-      category,
-      renewalDate,
-      autopay,
-      notes,
-      currency,
-      payment_method: paymentMethod,
-      split_count: parseInt(splitCount || 1),
-      status,
-    })
+    onSave({ name, amount: parseFloat(amount), cycle, category, renewalDate, autopay, notes, currency, payment_method: paymentMethod, split_count: parseInt(splitCount || 1), status })
     onClose()
   }
 
   return (
     <div className="overlay animate-fade-in">
-      <div className="card w-full max-w-xl animate-slide-up relative bg-bg-sidebar p-6 border border-border-default/80 max-h-[90vh] overflow-y-auto">
-        <button
-          onClick={onClose}
-          type="button"
-          className="absolute top-4 right-4 p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-slate-800 transition-colors z-10"
-        >
-          <X className="w-5 h-5" />
-        </button>
+      <div className="animate-slide-up" style={{
+        background: 'var(--bg-surface)',
+        border: '1px solid var(--border)',
+        borderRadius: 'var(--r-2xl)',
+        width: '100%', maxWidth: 540,
+        maxHeight: '90vh', overflowY: 'auto',
+        boxShadow: 'var(--shadow-xl)',
+        position: 'relative',
+      }}>
+        {/* Header */}
+        <div style={{
+          padding: '1.25rem 1.5rem',
+          borderBottom: '1px solid var(--border)',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          position: 'sticky', top: 0, background: 'var(--bg-surface)', zIndex: 1,
+        }}>
+          <div>
+            <h3 style={{ fontSize: '1.0625rem', fontWeight: 700, color: 'var(--text-1)' }}>
+              {subscription ? '\u270f\ufe0f Edit Subscription' : '\u2795 Add Subscription'}
+            </h3>
+            <p style={{ fontSize: '0.75rem', color: 'var(--text-3)', marginTop: '0.1rem' }}>Fill in the details below</p>
+          </div>
+          <button onClick={onClose} style={{
+            background: 'var(--bg-muted)', border: '1px solid var(--border)',
+            borderRadius: 'var(--r-md)', width: 34, height: 34,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            cursor: 'pointer', color: 'var(--text-3)',
+          }}><X size={16} /></button>
+        </div>
 
-        <h3 className="text-lg font-extrabold text-text-primary mb-5">
-          {subscription ? 'Edit Subscription' : 'Add Subscription'}
-        </h3>
+        {/* Form */}
+        <form onSubmit={handleSubmit} style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.125rem' }}>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
           {/* Name + Category */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div style={S.row2}>
             <div>
-              <label className="block text-[10px] font-bold text-text-secondary uppercase mb-1.5">
-                Service Name
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Netflix, Spotify"
-                className="input"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
+              <label style={S.label}>Service Name *</label>
+              <input type="text" className="input" placeholder="e.g. Netflix, Spotify" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-text-secondary uppercase mb-1.5">
-                Category
-              </label>
-              <select
-                className="input"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
+              <label style={S.label}>Category</label>
+              <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
+                {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
               </select>
             </div>
           </div>
 
           {/* Currency + Amount + Cycle */}
-          <div className="grid grid-cols-3 gap-4">
+          <div style={S.row3}>
             <div>
-              <label className="block text-[10px] font-bold text-text-secondary uppercase mb-1.5">
-                Currency
-              </label>
+              <label style={S.label}>Currency</label>
               <select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>
                 <option value="USD">USD ($)</option>
-                <option value="INR">INR (₹)</option>
-                <option value="EUR">EUR (€)</option>
-                <option value="GBP">GBP (£)</option>
+                <option value="INR">INR (\u20b9)</option>
+                <option value="EUR">EUR (\u20ac)</option>
+                <option value="GBP">GBP (\u00a3)</option>
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-text-secondary uppercase mb-1.5">
-                Amount
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="0.00"
-                className="input"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                required
-              />
+              <label style={S.label}>Amount *</label>
+              <input type="number" className="input" step="0.01" min="0" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} required />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-text-secondary uppercase mb-1.5">
-                Billing Cycle
-              </label>
+              <label style={S.label}>Billing Cycle</label>
               <select className="input" value={cycle} onChange={(e) => setCycle(e.target.value)}>
-                <option value="Weekly">Weekly</option>
-                <option value="Monthly">Monthly</option>
-                <option value="Yearly">Yearly</option>
+                <option>Weekly</option><option>Monthly</option><option>Yearly</option>
               </select>
             </div>
           </div>
 
-          {/* Renewal Date + Payment Method */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Renewal + Payment */}
+          <div style={S.row2}>
             <div>
-              <label className="block text-[10px] font-bold text-text-secondary uppercase mb-1.5 flex items-center gap-1">
-                <Calendar className="w-3 h-3" /> Renewal Date
-              </label>
-              <input
-                type="date"
-                className="input"
-                value={renewalDate}
-                onChange={(e) => setRenewalDate(e.target.value)}
-                required
-              />
+              <label style={S.label}>Renewal Date *</label>
+              <input type="date" className="input" value={renewalDate} onChange={(e) => setRenewalDate(e.target.value)} required />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-text-secondary uppercase mb-1.5">
-                Payment Method
-              </label>
+              <label style={S.label}>Payment Method</label>
               <select className="input" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
                 <option>Visa ending 4832</option>
                 <option>Mastercard ending 9110</option>
@@ -201,80 +159,71 @@ export default function SubscriptionModal({ isOpen, onClose, subscription, onSav
           </div>
 
           {/* Status */}
-          <div>
-            <label className="block text-[10px] font-bold text-text-secondary uppercase mb-1.5">
-              Status
-            </label>
-            <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="active">Active</option>
-              <option value="cancelled">Cancelled</option>
-              <option value="expired">Expired</option>
-            </select>
+          <div style={S.row2}>
+            <div>
+              <label style={S.label}>Status</label>
+              <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="active">Active</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="expired">Expired</option>
+              </select>
+            </div>
+            <div />
           </div>
 
-          {/* Shared Splitting */}
-          <div className="p-3.5 rounded-xl bg-slate-900 border border-border-default/50 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-bold text-text-primary">
-                <Users className="w-4 h-4 text-accent" /> Split Between
+          {/* Split */}
+          <div style={S.section}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: share ? '0.75rem' : 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Users size={15} color="var(--accent)" />
+                <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-1)' }}>Split Between</span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-text-secondary">Participants:</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="20"
-                  value={splitCount}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-3)' }}>People:</span>
+                <input type="number" min="1" max="20" value={splitCount}
                   onChange={(e) => setSplitCount(Math.max(1, parseInt(e.target.value || '1')))}
-                  className="input py-0.5 px-2 w-14 text-center text-xs"
+                  style={{ width: 56, padding: '0.35rem 0.5rem', background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', textAlign: 'center', fontSize: '0.8125rem', fontWeight: 600, outline: 'none', fontFamily: 'var(--font-body)', color: 'var(--text-1)' }}
                 />
               </div>
             </div>
-            {splitCount > 1 && (
-              <div className="flex justify-between items-center text-[10px] font-semibold text-accent">
-                <span>Each person pays:</span>
-                <span>{currencySymbol}{individualShare} / {cycle === 'Yearly' ? 'yr' : cycle === 'Weekly' ? 'wk' : 'mo'}</span>
+            {share && (
+              <div style={{
+                display: 'flex', justifyContent: 'space-between',
+                padding: '0.5rem 0.75rem',
+                background: 'var(--accent-bg)', borderRadius: 'var(--r-md)',
+                border: '1px solid rgba(99,102,241,0.15)',
+              }}>
+                <span style={{ fontSize: '0.8125rem', color: 'var(--accent)', fontWeight: 600 }}>Each person pays:</span>
+                <span style={{ fontSize: '0.8125rem', color: 'var(--accent)', fontWeight: 700 }}>{sym}{share} / {cycle === 'Yearly' ? 'yr' : cycle === 'Weekly' ? 'wk' : 'mo'}</span>
               </div>
             )}
           </div>
 
-          {/* Autopay toggle */}
-          <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900/50 border border-border-default/50">
+          {/* Autopay */}
+          <div style={{ ...S.section, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div>
-              <h4 className="text-xs font-bold text-text-primary flex items-center gap-1.5">
-                <RefreshCw className="w-3.5 h-3.5 text-accent" /> Autopay
-              </h4>
-              <p className="text-[10px] text-text-secondary">Auto-charge on renewal date</p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.2rem' }}>
+                <RefreshCw size={14} color="var(--accent)" />
+                <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-1)' }}>Autopay</span>
+              </div>
+              <p style={{ fontSize: '0.75rem', color: 'var(--text-3)' }}>Auto-charge on renewal date</p>
             </div>
             <label className="toggle">
-              <input
-                type="checkbox"
-                checked={autopay}
-                onChange={(e) => setAutopay(e.target.checked)}
-              />
+              <input type="checkbox" checked={autopay} onChange={(e) => setAutopay(e.target.checked)} />
               <span className="toggle-slider" />
             </label>
           </div>
 
           {/* Notes */}
           <div>
-            <label className="block text-[10px] font-bold text-text-secondary uppercase mb-1.5">
-              Notes <span className="normal-case font-normal">(optional)</span>
-            </label>
-            <textarea
-              placeholder="Any additional notes..."
-              className="input min-h-[70px] resize-none"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
+            <label style={S.label}>Notes <span style={{ fontWeight: 400, color: 'var(--text-3)' }}>(optional)</span></label>
+            <textarea className="input" placeholder="Any additional notes..." value={notes} onChange={(e) => setNotes(e.target.value)} style={{ minHeight: 72, resize: 'none' }} />
           </div>
 
           {/* Actions */}
-          <div className="flex justify-end gap-3 pt-4 border-t border-border-default">
-            <button type="button" onClick={onClose} className="btn btn-secondary">
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary px-6">
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', paddingTop: '0.5rem', borderTop: '1px solid var(--border)' }}>
+            <button type="button" onClick={onClose} className="btn btn-secondary">Cancel</button>
+            <button type="submit" className="btn btn-primary" style={{ paddingLeft: '1.5rem', paddingRight: '1.5rem' }}>
               {subscription ? 'Save Changes' : 'Add Subscription'}
             </button>
           </div>

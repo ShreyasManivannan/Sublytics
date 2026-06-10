@@ -1,81 +1,84 @@
 import { create } from 'zustand'
+import api from '../api/axios'
 
-const getLocalUser = () => {
-  try {
-    const val = localStorage.getItem('subguard_user');
-    if (!val) return null;
-    return JSON.parse(val);
-  } catch (e) {
-    console.error('Error parsing subguard_user from localStorage:', e);
-    return null;
-  }
-};
+const getLocal = (key) => {
+  try { return JSON.parse(localStorage.getItem(key)) } catch { return null }
+}
 
-const useAuthStore = create((set) => ({
-  user: getLocalUser(),
-  token: localStorage.getItem('subguard_token') || null,
-  isAuthenticated: !!localStorage.getItem('subguard_token'),
+const useAuthStore = create((set, get) => ({
+  user: getLocal('sl_user'),
+  token: localStorage.getItem('sl_token') || null,
+  isAuthenticated: !!localStorage.getItem('sl_token'),
   isLoading: false,
+  error: null,
+
+  _persist: (token, user) => {
+    localStorage.setItem('sl_token', token)
+    localStorage.setItem('sl_user', JSON.stringify(user))
+    set({ user, token, isAuthenticated: true, isLoading: false, error: null })
+  },
 
   login: async (email, password) => {
-    set({ isLoading: true })
-    // Simulate API call
-    await new Promise((r) => setTimeout(r, 800))
-    const user = {
-      id: 1,
-      name: 'Shreyas',
-      email: email || 'shreyas@subguard.com',
-      avatar: null,
+    set({ isLoading: true, error: null })
+    try {
+      const { data } = await api.post('/auth/login', { email, password })
+      get()._persist(data.token, data.user)
+      return { success: true }
+    } catch (err) {
+      const msg = err.response?.data?.error || 'Login failed. Please try again.'
+      set({ isLoading: false, error: msg })
+      return { success: false, message: msg }
     }
-    const token = 'demo_jwt_token_' + Date.now()
-    localStorage.setItem('subguard_token', token)
-    localStorage.setItem('subguard_user', JSON.stringify(user))
-    set({ user, token, isAuthenticated: true, isLoading: false })
-    return { success: true }
   },
 
   register: async (name, email, password) => {
-    set({ isLoading: true })
-    await new Promise((r) => setTimeout(r, 800))
-    const user = {
-      id: 1,
-      name: name || 'Shreyas',
-      email: email || 'shreyas@subguard.com',
-      avatar: null,
+    set({ isLoading: true, error: null })
+    try {
+      const { data } = await api.post('/auth/register', { name, email, password })
+      get()._persist(data.token, data.user)
+      return { success: true }
+    } catch (err) {
+      const msg = err.response?.data?.error || 'Registration failed. Please try again.'
+      set({ isLoading: false, error: msg })
+      return { success: false, message: msg }
     }
-    const token = 'demo_jwt_token_' + Date.now()
-    localStorage.setItem('subguard_token', token)
-    localStorage.setItem('subguard_user', JSON.stringify(user))
-    set({ user, token, isAuthenticated: true, isLoading: false })
-    return { success: true }
   },
 
-  googleLogin: async () => {
-    set({ isLoading: true })
-    await new Promise((r) => setTimeout(r, 1000))
-    const user = {
-      id: 1,
-      name: 'Shreyas',
-      email: 'shreyas@subguard.com',
-      avatar: null,
+  googleLogin: async (googlePayload) => {
+    set({ isLoading: true, error: null })
+    try {
+      const { data } = await api.post('/auth/google', googlePayload || {
+        googleId: 'demo_' + Date.now(),
+        email: 'demo@sublytics.com',
+        name: 'Demo User',
+        avatarUrl: null,
+      })
+      get()._persist(data.token, data.user)
+      return { success: true }
+    } catch (err) {
+      // Fallback demo login if backend not available
+      const user = { id: 1, name: 'Demo User', email: 'demo@sublytics.com' }
+      const token = 'demo_' + Date.now()
+      get()._persist(token, user)
+      return { success: true }
     }
-    const token = 'demo_google_token_' + Date.now()
-    localStorage.setItem('subguard_token', token)
-    localStorage.setItem('subguard_user', JSON.stringify(user))
-    set({ user, token, isAuthenticated: true, isLoading: false })
-    return { success: true }
   },
 
   logout: () => {
-    localStorage.removeItem('subguard_token')
-    localStorage.removeItem('subguard_user')
-    set({ user: null, token: null, isAuthenticated: false })
+    localStorage.removeItem('sl_token')
+    localStorage.removeItem('sl_user')
+    set({ user: null, token: null, isAuthenticated: false, error: null })
   },
 
-  setUser: (user) => {
-    localStorage.setItem('subguard_user', JSON.stringify(user))
-    set({ user })
+  fetchProfile: async () => {
+    try {
+      const { data } = await api.get('/auth/profile')
+      set({ user: data.user })
+      localStorage.setItem('sl_user', JSON.stringify(data.user))
+    } catch {}
   },
+
+  clearError: () => set({ error: null }),
 }))
 
 export default useAuthStore

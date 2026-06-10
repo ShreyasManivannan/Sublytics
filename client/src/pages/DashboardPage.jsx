@@ -1,188 +1,338 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect, useCallback } from 'react'
 import {
-  DollarSign,
-  TrendingUp,
-  CheckCircle,
-  Calendar,
-  AlertTriangle,
-  RefreshCw,
-  ArrowUpRight,
-  ChevronUp,
-  ChevronDown,
-  ChevronsUpDown,
-  Search,
-  Bell,
-  Lightbulb,
-  Zap,
+  DollarSign, TrendingUp, CheckCircle, Calendar,
+  AlertTriangle, RefreshCw, ArrowUpRight, ChevronUp, ChevronDown,
+  ChevronsUpDown, Search, Bell, Zap, Target, Award,
+  PieChart as PieIcon, BarChart2, Lightbulb, Flame,
+  Clock, Star, ShieldCheck, CreditCard,
 } from 'lucide-react'
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip,
+  PieChart, Pie, Cell, LineChart, Line, CartesianGrid,
+  Area, AreaChart, Legend,
 } from 'recharts'
 import useSubscriptionStore from '../store/subscriptionStore'
 import useAuthStore from '../store/authStore'
 import KPICard from '../components/KPICard'
 import ServiceAvatar from '../components/ServiceAvatar'
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
-const getCatBadgeClass = (category) => {
-  const map = {
-    Entertainment: 'badge-purple',
-    Music: 'badge-pink',
-    Cloud: 'badge-blue',
-    'Cloud Storage': 'badge-cyan',
-    Developer: 'badge-gray',
-    Productivity: 'badge-blue',
-    Design: 'badge-warning',
-    Professional: 'badge-gray',
-    Education: 'badge-warning',
-    Fitness: 'badge-success',
-    News: 'badge-gray',
-    Utilities: 'badge-cyan',
-    Other: 'badge-gray',
-  }
-  return map[category] ?? 'badge-blue'
+const toMonthly = (s) => {
+  const cyc = (s.cycle || s.billing_cycle || '').toLowerCase()
+  if (cyc === 'yearly') return s.amount / 12
+  if (cyc === 'weekly') return s.amount * 4.33
+  return s.amount
 }
 
-const toMonthly = (amount, cycle) => {
-  if (cycle === 'Yearly') return amount / 12
-  if (cycle === 'Weekly') return amount * 4.33
-  return amount
+const daysUntil = (d) => Math.ceil((new Date(d) - new Date()) / 86400000)
+
+const getCatBadge = (cat) => ({
+  Entertainment: 'badge-purple', Music: 'badge-pink', Productivity: 'badge-blue',
+  'Cloud Storage': 'badge-cyan', Design: 'badge-orange', Education: 'badge-warning',
+  Fitness: 'badge-success', Developer: 'badge-gray', Other: 'badge-gray',
+}[cat] ?? 'badge-accent')
+
+// Health score algorithm
+function calcHealthScore(subs, monthlyTotal, budget) {
+  if (!subs.length) return 100
+  const active      = subs.filter((s) => s.status === 'active')
+  const autopayPct  = active.length ? active.filter((s) => s.autopay).length / active.length : 1
+  const overdue     = active.filter((s) => daysUntil(s.renewalDate) < 0).length
+  const expired     = subs.filter((s) => s.status === 'expired').length
+  const budgetOk    = budget > 0 ? Math.min(1, budget / Math.max(monthlyTotal, 1)) : 1
+
+  const score = Math.round(
+    autopayPct * 35 +
+    Math.max(0, (1 - overdue * 0.1)) * 25 +
+    Math.max(0, (1 - expired * 0.05)) * 20 +
+    budgetOk * 20
+  )
+  return Math.min(100, Math.max(0, score))
 }
 
-const daysUntil = (dateStr) =>
-  Math.ceil((new Date(dateStr) - new Date()) / (1000 * 60 * 60 * 24))
+// ─── Chart Custom Tooltip ────────────────────────────────────────────────────
 
-// ─── Sub-components ──────────────────────────────────────────────────────────
-
-const CustomTooltip = ({ active, payload, formatCurrency }) => {
+const ChartTooltip = ({ active, payload, label, formatFn }) => {
   if (!active || !payload?.length) return null
-  const val = payload[0].value ?? payload[0].payload?.amount
+  const val = payload[0].value ?? payload[0].payload?.value
   return (
-    <div className="bg-slate-900/95 backdrop-blur-sm border border-border-default p-4 rounded-xl shadow-2xl text-xs">
-      <p className="font-bold text-text-primary text-sm">{payload[0].name ?? payload[0].payload?.name}</p>
-      <p className="text-accent font-extrabold mt-1.5 text-base">{formatCurrency(val)}</p>
+    <div style={{
+      background: '#fff', border: '1px solid var(--border)',
+      borderRadius: 'var(--r-md)', padding: '0.75rem 1rem',
+      boxShadow: 'var(--shadow-lg)', fontSize: '0.8125rem',
+    }}>
+      <p style={{ fontWeight: 700, color: 'var(--text-1)', marginBottom: '0.25rem' }}>
+        {payload[0].name || label || payload[0].payload?.name}
+      </p>
+      <p style={{ color: 'var(--accent)', fontWeight: 800, fontSize: '1rem' }}>
+        {formatFn ? formatFn(val) : val}
+      </p>
     </div>
   )
 }
 
+// ─── Sort icon ───────────────────────────────────────────────────────────────
+
 const SortIcon = ({ field, sortKey, sortDir }) => {
-  if (sortKey !== field) return <ChevronsUpDown className="w-3 h-3 inline ml-1 opacity-40" />
+  if (sortKey !== field) return <ChevronsUpDown size={12} style={{ opacity: 0.35, marginLeft: 3 }} />
   return sortDir === 'asc'
-    ? <ChevronUp className="w-3 h-3 inline ml-1" />
-    : <ChevronDown className="w-3 h-3 inline ml-1" />
+    ? <ChevronUp size={12} style={{ marginLeft: 3 }} />
+    : <ChevronDown size={12} style={{ marginLeft: 3 }} />
 }
 
-const DaysLeftBadge = ({ daysLeft }) => {
-  if (daysLeft < 0) return <span className="badge badge-gray text-xs">Overdue</span>
-  if (daysLeft === 0) return <span className="badge badge-danger text-xs">Today</span>
-  if (daysLeft <= 3) return <span className="badge badge-danger text-xs">{daysLeft}d</span>
-  if (daysLeft <= 7) return <span className="badge badge-warning text-xs">{daysLeft}d</span>
-  return <span className="badge badge-success text-xs">{daysLeft}d</span>
+// ─── Days badge ──────────────────────────────────────────────────────────────
+
+const DaysBadge = ({ days }) => {
+  if (days < 0)   return <span className="badge badge-danger">Overdue</span>
+  if (days === 0) return <span className="badge badge-danger">Today!</span>
+  if (days <= 3)  return <span className="badge badge-danger">{days}d</span>
+  if (days <= 7)  return <span className="badge badge-warning">{days}d</span>
+  return <span className="badge badge-success">{days}d</span>
 }
 
-const InsightCard = ({ icon: Icon, iconColorClass, title, body }) => (
-  <div className="flex items-start gap-4 bg-slate-800/40 rounded-xl p-4 border border-border-default/20 hover:border-border-default/40 transition-colors">
-    <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${iconColorClass}`}>
-      <Icon className="w-5 h-5" />
+// ─── Budget progress bar ─────────────────────────────────────────────────────
+
+function BudgetMeter({ spent, budget, formatFn }) {
+  const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0
+  const over = pct >= 100
+  const warn = pct >= 80
+
+  return (
+    <div style={{
+      background: 'var(--bg-surface)', border: '1px solid var(--border)',
+      borderRadius: 'var(--r-xl)', padding: '1.25rem',
+      boxShadow: 'var(--shadow-sm)',
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ width: 34, height: 34, borderRadius: 'var(--r-md)', background: over ? 'var(--danger-bg)' : 'var(--success-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Target size={16} color={over ? 'var(--danger)' : 'var(--success)'} />
+          </div>
+          <div>
+            <p style={{ fontSize: '0.8125rem', fontWeight: 700, color: 'var(--text-1)' }}>Monthly Budget</p>
+            <p style={{ fontSize: '0.7rem', color: 'var(--text-3)' }}>Spending limit tracker</p>
+          </div>
+        </div>
+        <span style={{
+          padding: '0.3rem 0.75rem', borderRadius: 'var(--r-full)',
+          fontSize: '0.75rem', fontWeight: 700,
+          background: over ? 'var(--danger-bg)' : warn ? 'var(--warning-bg)' : 'var(--success-bg)',
+          color: over ? 'var(--danger)' : warn ? 'var(--warning)' : 'var(--success)',
+          border: `1px solid ${over ? 'rgba(239,68,68,0.2)' : warn ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.2)'}`,
+        }}>{pct}% used</span>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem', marginBottom: '0.5rem' }}>
+        <span style={{ color: 'var(--text-2)', fontWeight: 500 }}>Spent: <strong style={{ color: 'var(--text-1)' }}>{formatFn(spent)}</strong></span>
+        <span style={{ color: 'var(--text-2)', fontWeight: 500 }}>Budget: <strong style={{ color: 'var(--text-1)' }}>{formatFn(budget)}</strong></span>
+      </div>
+
+      <div style={{ height: 8, background: 'var(--bg-elevated)', borderRadius: 'var(--r-full)', overflow: 'hidden' }}>
+        <div style={{
+          height: '100%', borderRadius: 'var(--r-full)',
+          width: `${pct}%`,
+          background: over
+            ? 'linear-gradient(90deg, var(--danger), #dc2626)'
+            : warn
+            ? 'linear-gradient(90deg, var(--warning), #d97706)'
+            : 'linear-gradient(90deg, var(--accent), var(--success))',
+          transition: 'width 0.8s cubic-bezier(0.16,1,0.3,1)',
+        }} />
+      </div>
+
+      {over && (
+        <p style={{ fontSize: '0.75rem', color: 'var(--danger)', fontWeight: 600, marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+          <AlertTriangle size={12} /> Over budget by {formatFn(spent - budget)}
+        </p>
+      )}
     </div>
-    <div className="space-y-1">
-      <p className="text-sm font-bold text-text-primary">{title}</p>
-      <p className="text-xs text-text-secondary leading-relaxed">{body}</p>
+  )
+}
+
+// ─── Health Score card ───────────────────────────────────────────────────────
+
+function HealthScoreCard({ score }) {
+  const color = score >= 80 ? 'var(--success)' : score >= 60 ? 'var(--warning)' : 'var(--danger)'
+  const bg    = score >= 80 ? 'var(--success-bg)' : score >= 60 ? 'var(--warning-bg)' : 'var(--danger-bg)'
+  const label = score >= 80 ? 'Excellent' : score >= 60 ? 'Good' : 'Needs Attention'
+
+  const circumference = 2 * Math.PI * 36
+  const offset = circumference - (score / 100) * circumference
+
+  return (
+    <div style={{
+      background: 'var(--bg-surface)', border: '1px solid var(--border)',
+      borderRadius: 'var(--r-xl)', padding: '1.25rem',
+      boxShadow: 'var(--shadow-sm)', display: 'flex', alignItems: 'center', gap: '1.25rem',
+    }}>
+      <div style={{ position: 'relative', width: 84, height: 84, flexShrink: 0 }}>
+        <svg viewBox="0 0 84 84" style={{ transform: 'rotate(-90deg)' }}>
+          <circle cx="42" cy="42" r="36" fill="none" stroke="var(--bg-elevated)" strokeWidth="7" />
+          <circle
+            cx="42" cy="42" r="36" fill="none"
+            stroke={color} strokeWidth="7"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+            strokeLinecap="round"
+            style={{ transition: 'stroke-dashoffset 1s cubic-bezier(0.16,1,0.3,1)' }}
+          />
+        </svg>
+        <div style={{
+          position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column',
+          alignItems: 'center', justifyContent: 'center',
+        }}>
+          <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-1)', lineHeight: 1 }}>{score}</span>
+          <span style={{ fontSize: '0.6rem', color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>score</span>
+        </div>
+      </div>
+      <div style={{ flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
+          <Award size={16} color={color} />
+          <span style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-1)' }}>Subscription Health</span>
+        </div>
+        <span style={{
+          display: 'inline-block', padding: '0.25rem 0.65rem',
+          background: bg, color, border: `1px solid ${color}33`,
+          borderRadius: 'var(--r-full)', fontSize: '0.75rem', fontWeight: 700,
+          marginBottom: '0.5rem',
+        }}>{label}</span>
+        <p style={{ fontSize: '0.75rem', color: 'var(--text-3)', lineHeight: 1.5 }}>
+          {score >= 80
+            ? 'Great autopay coverage, no overdue bills.'
+            : score >= 60
+            ? 'Some subscriptions need attention.'
+            : 'Review overdue renewals and expired subs.'}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+// ─── Insight card ─────────────────────────────────────────────────────────────
+
+const InsightCard = ({ icon: Icon, color, bg, title, body }) => (
+  <div style={{
+    background: 'var(--bg-surface)', border: '1px solid var(--border)',
+    borderRadius: 'var(--r-lg)', padding: '1rem',
+    display: 'flex', gap: '0.875rem', alignItems: 'flex-start',
+    transition: 'all 0.2s ease',
+  }}
+  onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--border-accent)'; e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = 'var(--shadow-sm)'; }}
+  onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = 'none'; }}
+  >
+    <div style={{ width: 38, height: 38, borderRadius: 'var(--r-md)', background: bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+      <Icon size={17} color={color} />
+    </div>
+    <div>
+      <p style={{ fontSize: '0.8125rem', fontWeight: 700, color: 'var(--text-1)', marginBottom: '0.25rem' }}>{title}</p>
+      <p style={{ fontSize: '0.75rem', color: 'var(--text-2)', lineHeight: 1.55 }}>{body}</p>
     </div>
   </div>
 )
 
-// ─── Main component ──────────────────────────────────────────────────────────
+// ─── CHART COLORS ────────────────────────────────────────────────────────────
+
+const CHART_COLORS = ['#6366f1', '#10b981', '#8b5cf6', '#ec4899', '#f59e0b', '#0891b2', '#ea580c', '#94a3b8']
+
+// ─── Main Dashboard ───────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
-  const { user } = useAuthStore()
-  const { subscriptions = [], formatCurrencyValue } = useSubscriptionStore()
+  const { user }   = useAuthStore()
+  const {
+    subscriptions = [],
+    analytics,
+    analyticsLoading,
+    fetchAnalytics,
+    formatCurrencyValue,
+    formatAmount,
+    monthlyBudget,
+    setMonthlyBudget,
+  } = useSubscriptionStore()
 
-  const [search, setSearch] = useState('')
-  const [catFilter, setCatFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [sortKey, setSortKey] = useState('renewalDate')
-  const [sortDir, setSortDir] = useState('asc')
+  const [search,      setSearch]      = useState('')
+  const [catFilter,   setCatFilter]   = useState('')
+  const [statusFilter,setStatusFilter]= useState('')
+  const [sortKey,     setSortKey]     = useState('renewalDate')
+  const [sortDir,     setSortDir]     = useState('asc')
+  const [chartView,   setChartView]   = useState('bar') // 'bar' | 'area'
+  const [budgetEdit,  setBudgetEdit]  = useState(false)
+  const [budgetInput, setBudgetInput] = useState(monthlyBudget)
 
-  const activeSubs = useMemo(
-    () => subscriptions.filter((s) => s.status === 'active'),
-    [subscriptions]
-  )
+  useEffect(() => { fetchAnalytics() }, [])
+
+  const fmt = useCallback((v) => formatAmount(v ?? 0, 'INR'), [formatAmount])
+
+  const activeSubs = useMemo(() => subscriptions.filter((s) => s.status === 'active'), [subscriptions])
 
   const stats = useMemo(() => {
-    const monthlyTotal = activeSubs.reduce((acc, s) => acc + toMonthly(s.amount, s.cycle), 0)
-    const yearlyTotal = monthlyTotal * 12
-    const activeCount = activeSubs.length
-    const upcomingRenewals = activeSubs.filter((s) => {
-      const d = daysUntil(s.renewalDate)
-      return d >= 0 && d <= 7
-    }).length
+    const monthlyTotal = activeSubs.reduce((acc, s) => acc + toMonthly(s), 0)
+    const yearlyTotal  = monthlyTotal * 12
+    const upcomingRenewals = activeSubs.filter((s) => { const d = daysUntil(s.renewalDate); return d >= 0 && d <= 7 }).length
     const autopayCount = activeSubs.filter((s) => s.autopay).length
     const expiredCount = subscriptions.filter((s) => s.status === 'expired').length
     const cancelledCount = subscriptions.filter((s) => s.status === 'cancelled').length
-    return { monthlyTotal, yearlyTotal, activeCount, upcomingRenewals, autopayCount, expiredCount, cancelledCount }
+    return { monthlyTotal, yearlyTotal, activeCount: activeSubs.length, upcomingRenewals, autopayCount, expiredCount, cancelledCount }
   }, [activeSubs, subscriptions])
 
-  const formatCurrency = (val) =>
-    formatCurrencyValue ? formatCurrencyValue(val ?? 0) :
-    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val ?? 0)
+  const healthScore = useMemo(() => calcHealthScore(subscriptions, stats.monthlyTotal, monthlyBudget), [subscriptions, stats, monthlyBudget])
 
-  const monthlySpendingData = useMemo(() => {
-    const variance = [0.71, 0.78, 0.85, 0.92, 0.97, 1.0]
-    const labels = ['Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May']
-    return labels.map((name, i) => ({
+  // Build chart data — prefer live analytics, fall back to computed from local state
+  const spendingChartData = useMemo(() => {
+    if (analytics?.trends?.length) {
+      return analytics.trends.map((t) => ({
+        name: t.label?.split(' ')[0] || t.month,
+        amount: parseFloat(t.total) || 0,
+        change: t.change || 0,
+      }))
+    }
+    // Computed fallback from local subscriptions
+    const variance = [0.68, 0.74, 0.81, 0.88, 0.95, 1.0, 1.02, 0.99, 1.03, 1.0, 1.01, 1.0]
+    const months   = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+    const now      = new Date().getMonth()
+    return months.slice(Math.max(0, now - 5), now + 1).map((name, i) => ({
       name,
-      amount: parseFloat((stats.monthlyTotal * variance[i]).toFixed(2)),
+      amount: parseFloat((stats.monthlyTotal * variance[i]).toFixed(0)),
     }))
-  }, [stats.monthlyTotal])
+  }, [analytics, stats.monthlyTotal])
 
-  const categoryChartData = useMemo(() => {
+  const categoryData = useMemo(() => {
+    if (analytics?.categories?.length) {
+      return analytics.categories.map((c) => ({
+        name: c.category,
+        value: parseFloat(c.monthly_total) || 0,
+        count: c.count,
+      }))
+    }
+    // Computed fallback
     const totals = activeSubs.reduce((acc, s) => {
-      acc[s.category] = (acc[s.category] ?? 0) + toMonthly(s.amount, s.cycle)
+      acc[s.category] = (acc[s.category] ?? 0) + toMonthly(s)
       return acc
     }, {})
-    return Object.entries(totals).map(([name, value]) => ({
-      name,
-      value: parseFloat(value.toFixed(2)),
-    }))
-  }, [activeSubs])
-
-  const COLORS = ['#3B82F6', '#10B981', '#8B5CF6', '#EC4899', '#F59E0B', '#06B6D4', '#94A3B8']
-
-  const categories = useMemo(
-    () => [...new Set(subscriptions.map((s) => s.category))].sort(),
-    [subscriptions]
-  )
+    return Object.entries(totals)
+      .map(([name, value]) => ({ name, value: parseFloat(value.toFixed(0)) }))
+      .sort((a, b) => b.value - a.value)
+  }, [analytics, activeSubs])
 
   const tableRows = useMemo(() => {
     const q = search.toLowerCase()
-    let rows = subscriptions
-      .filter((s) => {
-        if (q && !s.name.toLowerCase().includes(q) && !s.category.toLowerCase().includes(q)) return false
-        if (catFilter && s.category !== catFilter) return false
-        if (statusFilter && s.status !== statusFilter) return false
-        return true
-      })
-      .map((s) => ({ ...s, daysLeft: daysUntil(s.renewalDate) }))
+    let rows = subscriptions.filter((s) => {
+      if (q && !s.name.toLowerCase().includes(q) && !(s.category || '').toLowerCase().includes(q)) return false
+      if (catFilter && s.category !== catFilter) return false
+      if (statusFilter && s.status !== statusFilter) return false
+      return true
+    }).map((s) => ({ ...s, daysLeft: daysUntil(s.renewalDate) }))
 
     rows.sort((a, b) => {
-      let av = a[sortKey]
-      let bv = b[sortKey]
+      let av = a[sortKey], bv = b[sortKey]
       if (typeof av === 'string') { av = av.toLowerCase(); bv = bv.toLowerCase() }
       const cmp = av < bv ? -1 : av > bv ? 1 : 0
       return sortDir === 'asc' ? cmp : -cmp
     })
     return rows
   }, [subscriptions, search, catFilter, statusFilter, sortKey, sortDir])
+
+  const categories = useMemo(() => [...new Set(subscriptions.map((s) => s.category))].sort(), [subscriptions])
 
   const handleSort = (key) => {
     if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
@@ -191,236 +341,229 @@ export default function DashboardPage() {
 
   const insights = useMemo(() => {
     const list = []
-    if (stats.upcomingRenewals > 0) {
-      list.push({
-        icon: Bell,
-        iconColorClass: 'text-warning bg-warning/10',
-        title: `${stats.upcomingRenewals} renewal${stats.upcomingRenewals > 1 ? 's' : ''} this week`,
-        body: 'Review these before autopay fires — especially ones you rarely use.',
-      })
-    }
-    const autopayPct = stats.activeCount > 0
-      ? Math.round((stats.autopayCount / stats.activeCount) * 100)
-      : 0
-    list.push({
-      icon: RefreshCw,
-      iconColorClass: 'text-success bg-success/10',
-      title: `${autopayPct}% autopay coverage`,
-      body: autopayPct < 80
-        ? 'Enable autopay on more subscriptions to avoid accidental lapses.'
-        : 'Good coverage — most subscriptions renew automatically.',
+    if (stats.upcomingRenewals > 0) list.push({
+      icon: Bell, color: 'var(--warning)', bg: 'var(--warning-bg)',
+      title: `${stats.upcomingRenewals} renewal${stats.upcomingRenewals > 1 ? 's' : ''} this week`,
+      body: 'Review these before autopay charges — especially subscriptions you may not be using.',
     })
-    const monthlyCycleCount = activeSubs.filter((s) => s.cycle === 'Monthly').length
-    if (monthlyCycleCount >= 3) {
-      list.push({
-        icon: DollarSign,
-        iconColorClass: 'text-purple bg-purple/10',
-        title: 'Switch to annual plans',
-        body: `${monthlyCycleCount} subscriptions are monthly. Switching to yearly typically saves 15–20%.`,
-      })
-    }
-    return list
-  }, [activeSubs, stats])
+    const autopayPct = stats.activeCount ? Math.round((stats.autopayCount / stats.activeCount) * 100) : 0
+    list.push({
+      icon: RefreshCw, color: 'var(--success)', bg: 'var(--success-bg)',
+      title: `${autopayPct}% autopay coverage`,
+      body: autopayPct < 80 ? 'Enable autopay on more subscriptions to avoid accidental lapses.' : 'Excellent! Most subs renew automatically.',
+    })
+    const monthlyCnt = activeSubs.filter((s) => (s.cycle || '').toLowerCase() === 'monthly').length
+    if (monthlyCnt >= 3) list.push({
+      icon: DollarSign, color: 'var(--accent)', bg: 'var(--accent-bg)',
+      title: 'Switch to annual plans',
+      body: `${monthlyCnt} monthly subs. Switching to yearly billing typically saves 15–25%.`,
+    })
+    const topCat = categoryData[0]
+    if (topCat) list.push({
+      icon: Flame, color: 'var(--danger)', bg: 'var(--danger-bg)',
+      title: `${topCat.name} is your top spend`,
+      body: `${fmt(topCat.value)}/mo on ${topCat.name}. Consider if all services are actively used.`,
+    })
+    return list.slice(0, 3)
+  }, [activeSubs, stats, categoryData, fmt])
 
-  // Get the hour for dynamic greeting
-  const hour = new Date().getHours()
+  const hour     = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 
-  return (
-    <div className="space-y-8 animate-fade-in">
+  const th = (label, key, align = 'left') => (
+    <th
+      onClick={key ? () => handleSort(key) : undefined}
+      style={{
+        padding: '0.75rem 1rem', textAlign: align,
+        fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase',
+        letterSpacing: '0.07em', color: 'var(--text-3)',
+        background: '#f8f9fe', cursor: key ? 'pointer' : 'default',
+        userSelect: 'none', whiteSpace: 'nowrap',
+        borderBottom: '1px solid var(--border)',
+      }}
+    >
+      {label}
+      {key && <SortIcon field={key} sortKey={sortKey} sortDir={sortDir} />}
+    </th>
+  )
 
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-success animate-pulse" />
-            <span className="text-[11px] font-bold text-success uppercase tracking-widest">Live Dashboard</span>
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }} className="animate-fade-in">
+
+      {/* ── Header ── */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
+            <span className="live-dot" />
+            <span style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--success)' }}>Live Dashboard</span>
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-text-primary">
-            {greeting}, {user?.name ?? 'there'} 👋
+          <h1 style={{ fontSize: '1.75rem', fontWeight: 900, color: 'var(--text-1)', letterSpacing: '-0.04em', fontFamily: 'var(--font-display)', lineHeight: 1.2 }}>
+            {greeting}, {user?.name?.split(' ')[0] ?? 'there'} 👋
           </h1>
-          <p className="text-sm text-text-secondary leading-relaxed max-w-lg">
-            Here's a comprehensive overview of your subscriptions and spending analytics.
+          <p style={{ fontSize: '0.875rem', color: 'var(--text-3)', marginTop: '0.3rem' }}>
+            Here's a comprehensive overview of your subscription analytics.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2.5 text-xs font-bold px-4 py-2.5 rounded-xl bg-slate-800/60 border border-border-default text-text-secondary">
-            <Calendar className="w-4 h-4" />
-            <span>{new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
-          </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', padding: '0.5rem 1rem', background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-lg)', fontSize: '0.8125rem', color: 'var(--text-3)', fontWeight: 500, boxShadow: 'var(--shadow-xs)' }}>
+          <Calendar size={14} />
+          {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        <KPICard
-          title="Monthly Spending"
-          value={formatCurrency(stats.monthlyTotal)}
-          icon={DollarSign}
-          colorClass="text-accent bg-accent/10"
-          trend={{ value: 4.2, isUp: true }}
-          subtitle="Recurring monthly total"
-        />
-        <KPICard
-          title="Yearly Projection"
-          value={formatCurrency(stats.yearlyTotal)}
-          icon={TrendingUp}
-          colorClass="text-success bg-success/10"
-          subtitle="Annual estimated cost"
-        />
-        <KPICard
-          title="Active Services"
-          value={stats.activeCount}
-          icon={CheckCircle}
-          colorClass="text-blue-400 bg-blue-500/10"
-          subtitle="Currently tracked"
-        />
-        <KPICard
-          title="Renewals This Week"
-          value={stats.upcomingRenewals}
-          icon={Calendar}
-          colorClass="text-warning bg-warning/10"
-          subtitle="Upcoming in 7 days"
-        />
-        <KPICard
-          title="Autopay Enabled"
-          value={`${stats.autopayCount} / ${stats.activeCount}`}
-          icon={RefreshCw}
-          colorClass="text-purple bg-purple/10"
-          subtitle="Auto-renew coverage"
-        />
-        <KPICard
-          title="Expired / Cancelled"
-          value={stats.expiredCount + stats.cancelledCount}
-          icon={AlertTriangle}
-          colorClass="text-danger bg-danger/10"
-          subtitle="Inactive subscriptions"
-        />
+      {/* ── KPI Grid ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }} className="kpi-grid">
+        <KPICard title="Monthly Spend" value={fmt(stats.monthlyTotal)} icon={DollarSign} color="var(--accent)" bg="var(--accent-bg)" trend={{ value: 4.2, isUp: true }} subtitle="Active subscriptions" />
+        <KPICard title="Yearly Projection" value={fmt(stats.yearlyTotal)} icon={TrendingUp} color="var(--success)" bg="var(--success-bg)" subtitle="Annualized estimate" />
+        <KPICard title="Active Services" value={stats.activeCount} icon={CheckCircle} color="var(--blue)" bg="var(--blue-bg)" subtitle="Currently tracked" />
+        <KPICard title="Renewals This Week" value={stats.upcomingRenewals} icon={Calendar} color="var(--warning)" bg="var(--warning-bg)" subtitle="Due in 7 days" />
+        <KPICard title="Autopay Enabled" value={`${stats.autopayCount}/${stats.activeCount}`} icon={RefreshCw} color="var(--purple)" bg="var(--purple-bg)" subtitle="Auto-renew coverage" />
+        <KPICard title="Inactive Subs" value={stats.expiredCount + stats.cancelledCount} icon={AlertTriangle} color="var(--danger)" bg="var(--danger-bg)" subtitle="Expired + cancelled" />
       </div>
 
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+      {/* ── Budget + Health Score ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }} className="budget-health-grid">
+        <BudgetMeter spent={stats.monthlyTotal} budget={monthlyBudget} formatFn={fmt} />
+        <HealthScoreCard score={healthScore} />
+      </div>
+
+      {/* ── Charts ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: '3fr 2fr', gap: '1rem' }} className="chart-grid">
+
         {/* Spending Trend */}
-        <div className="card card-lit lg:col-span-3 flex flex-col p-6">
-          <div className="flex items-center justify-between mb-8">
-            <div className="space-y-1">
-              <h3 className="text-lg font-extrabold text-text-primary">Spending Trend</h3>
-              <p className="text-xs text-text-secondary">Monthly recurring — last 6 months</p>
+        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)', padding: '1.25rem', boxShadow: 'var(--shadow-sm)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
+            <div>
+              <h3 style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-1)', letterSpacing: '-0.01em' }}>
+                Spending Trend
+                {analyticsLoading && <span style={{ fontSize: '0.7rem', color: 'var(--text-3)', fontWeight: 400, marginLeft: '0.5rem' }}>syncing...</span>}
+              </h3>
+              <p style={{ fontSize: '0.75rem', color: 'var(--text-3)', marginTop: '0.15rem' }}>
+                {analytics?.trends?.length ? 'Live from MySQL — last 12 months' : 'Monthly recurring cost trend'}
+              </p>
             </div>
-            <div className="flex items-center gap-1.5 text-xs font-bold text-success bg-success/10 px-3 py-1.5 rounded-full">
-              <TrendingUp className="w-3.5 h-3.5" />
-              <span>+15% YTD</span>
+            <div style={{ display: 'flex', gap: '0.375rem' }}>
+              {[['bar', BarChart2], ['area', TrendingUp]].map(([v, Icon]) => (
+                <button key={v} onClick={() => setChartView(v)} style={{
+                  width: 32, height: 32, borderRadius: 'var(--r-md)',
+                  border: '1px solid var(--border)',
+                  background: chartView === v ? 'var(--accent-bg)' : 'var(--bg-muted)',
+                  color: chartView === v ? 'var(--accent)' : 'var(--text-3)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  cursor: 'pointer', transition: 'all 0.15s ease',
+                }}>
+                  <Icon size={14} />
+                </button>
+              ))}
             </div>
           </div>
-          <div className="h-72 flex-1">
+
+          <div style={{ height: 240 }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthlySpendingData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <XAxis dataKey="name" stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis
-                  stroke="#94A3B8"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(v) => `$${v}`}
-                />
-                <Tooltip
-                  content={<CustomTooltip formatCurrency={formatCurrency} />}
-                  cursor={{ fill: 'rgba(51,65,85,0.2)', radius: 8 }}
-                />
-                <Bar dataKey="amount" fill="url(#barGradient)" radius={[6, 6, 0, 0]} maxBarSize={48} />
-                <defs>
-                  <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#3B82F6" />
-                    <stop offset="100%" stopColor="#1D4ED8" />
-                  </linearGradient>
-                </defs>
-              </BarChart>
+              {chartView === 'area' ? (
+                <AreaChart data={spendingChartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%"  stopColor="#6366f1" stopOpacity={0.15} />
+                      <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="name" stroke="var(--text-3)" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke="var(--text-3)" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `₹${(v/1000).toFixed(0)}k`} />
+                  <Tooltip content={<ChartTooltip formatFn={fmt} />} />
+                  <Area type="monotone" dataKey="amount" stroke="#6366f1" strokeWidth={2.5} fill="url(#areaGrad)" dot={{ fill: '#6366f1', r: 3 }} activeDot={{ r: 5 }} />
+                </AreaChart>
+              ) : (
+                <BarChart data={spendingChartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="name" stroke="var(--text-3)" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke="var(--text-3)" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `₹${(v/1000).toFixed(0)}k`} />
+                  <Tooltip content={<ChartTooltip formatFn={fmt} />} cursor={{ fill: 'rgba(99,102,241,0.04)', radius: 6 }} />
+                  <Bar dataKey="amount" name="Monthly Spend" radius={[6, 6, 0, 0]} maxBarSize={48}>
+                    {spendingChartData.map((_, i) => (
+                      <Cell key={i} fill={i === spendingChartData.length - 1 ? '#6366f1' : '#c7d2fe'} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              )}
             </ResponsiveContainer>
           </div>
         </div>
 
         {/* Category Breakdown */}
-        <div className="card card-lit lg:col-span-2 flex flex-col p-6">
-          <div className="space-y-1">
-            <h3 className="text-lg font-extrabold text-text-primary">Category Breakdown</h3>
-            <p className="text-xs text-text-secondary">Monthly cost share by category</p>
+        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)', padding: '1.25rem', boxShadow: 'var(--shadow-sm)' }}>
+          <div style={{ marginBottom: '1rem' }}>
+            <h3 style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-1)', letterSpacing: '-0.01em' }}>Category Breakdown</h3>
+            <p style={{ fontSize: '0.75rem', color: 'var(--text-3)', marginTop: '0.15rem' }}>
+              {analytics?.categories?.length ? 'Live from MySQL' : 'Monthly cost share'}
+            </p>
           </div>
-          <div className="h-52 flex-1 flex items-center justify-center relative mt-6">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={categoryChartData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={82}
-                  paddingAngle={4}
-                  dataKey="value"
-                  strokeWidth={0}
-                >
-                  {categoryChartData.map((_, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip content={<CustomTooltip formatCurrency={formatCurrency} />} />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="absolute flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-[10px] uppercase font-bold text-text-secondary tracking-widest">Total</span>
-              <span className="text-xl font-extrabold text-text-primary mt-0.5">{formatCurrency(stats.monthlyTotal)}</span>
+
+          {categoryData.length === 0 ? (
+            <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-3)', fontSize: '0.875rem' }}>
+              No active subscriptions
             </div>
-          </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-2.5 mt-6 pt-4 border-t border-border-default/30">
-            {categoryChartData.map((entry, index) => (
-              <div key={entry.name} className="flex items-center gap-2 text-xs font-medium text-text-secondary min-w-0">
-                <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
-                <span className="truncate max-w-[90px]">{entry.name}</span>
-                <span className="font-bold text-text-primary flex-shrink-0">{formatCurrency(entry.value)}</span>
+          ) : (
+            <>
+              <div style={{ height: 180, position: 'relative' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={categoryData} cx="50%" cy="50%" innerRadius={50} outerRadius={72} paddingAngle={3} dataKey="value" strokeWidth={0}>
+                      {categoryData.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                    </Pie>
+                    <Tooltip content={<ChartTooltip formatFn={fmt} />} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+                  <span style={{ fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-3)', fontWeight: 700 }}>Total</span>
+                  <span style={{ fontSize: '1.125rem', fontWeight: 800, color: 'var(--text-1)', letterSpacing: '-0.03em' }}>{fmt(stats.monthlyTotal)}</span>
+                </div>
               </div>
-            ))}
-          </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.875rem', paddingTop: '0.875rem', borderTop: '1px solid var(--border)' }}>
+                {categoryData.slice(0, 4).map((entry, i) => {
+                  const pct = stats.monthlyTotal > 0 ? Math.round((entry.value / stats.monthlyTotal) * 100) : 0
+                  return (
+                    <div key={entry.name} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <span style={{ width: 8, height: 8, borderRadius: '50%', background: CHART_COLORS[i % CHART_COLORS.length], flexShrink: 0 }} />
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-2)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.name}</span>
+                      <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-1)' }}>{fmt(entry.value)}</span>
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-3)', minWidth: 28, textAlign: 'right' }}>{pct}%</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
-      {/* All Subscriptions Table */}
-      <div className="card card-lit p-6">
-        <div className="flex items-center justify-between mb-6">
-          <div className="space-y-1">
-            <h3 className="text-lg font-extrabold text-text-primary">All Subscriptions</h3>
-            <p className="text-xs text-text-secondary">
-              {tableRows.length} subscription{tableRows.length !== 1 ? 's' : ''} tracked
-            </p>
+      {/* ── Subscriptions Table ── */}
+      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)', boxShadow: 'var(--shadow-sm)', overflow: 'hidden' }}>
+        <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div>
+            <h3 style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-1)' }}>All Subscriptions</h3>
+            <p style={{ fontSize: '0.75rem', color: 'var(--text-3)', marginTop: '0.15rem' }}>{tableRows.length} subscription{tableRows.length !== 1 ? 's' : ''} tracked</p>
           </div>
-          <span className="text-xs font-bold text-accent cursor-pointer hover:underline flex items-center gap-1">
-            View All <ArrowUpRight className="w-3.5 h-3.5" />
-          </span>
+          <a href="/subscriptions" style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--accent)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+            Manage all <ArrowUpRight size={14} />
+          </a>
         </div>
 
         {/* Filters */}
-        <div className="flex flex-wrap gap-3 mb-6">
-          <div className="relative flex-1 min-w-[180px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-secondary" />
-            <input
-              type="text"
-              placeholder="Search subscriptions…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs bg-slate-800/60 border border-border-default rounded-xl text-text-primary placeholder:text-text-secondary/60 focus:outline-none focus:ring-1 focus:ring-accent transition-all"
+        <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border)', display: 'flex', gap: '0.75rem', flexWrap: 'wrap', background: 'var(--bg-muted)' }}>
+          <div style={{ position: 'relative', flex: 1, minWidth: 180 }}>
+            <Search size={14} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-3)', pointerEvents: 'none' }} />
+            <input type="text" placeholder="Search..." value={search} onChange={(e) => setSearch(e.target.value)}
+              style={{ width: '100%', paddingLeft: '2.25rem', paddingRight: '0.75rem', paddingTop: '0.5rem', paddingBottom: '0.5rem', background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', color: 'var(--text-1)', fontSize: '0.8125rem', outline: 'none', fontFamily: 'var(--font-body)' }}
             />
           </div>
-          <select
-            value={catFilter}
-            onChange={(e) => setCatFilter(e.target.value)}
-            className="text-xs bg-slate-800/60 border border-border-default rounded-xl px-3 py-2 text-text-primary focus:outline-none"
-          >
+          <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)}
+            style={{ padding: '0.5rem 2rem 0.5rem 0.75rem', background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', fontSize: '0.8125rem', color: 'var(--text-1)', outline: 'none', cursor: 'pointer', fontFamily: 'var(--font-body)', appearance: 'none', backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")", backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.5rem center' }}>
             <option value="">All categories</option>
             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-xs bg-slate-800/60 border border-border-default rounded-xl px-3 py-2 text-text-primary focus:outline-none"
-          >
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
+            style={{ padding: '0.5rem 2rem 0.5rem 0.75rem', background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', fontSize: '0.8125rem', color: 'var(--text-1)', outline: 'none', cursor: 'pointer', fontFamily: 'var(--font-body)', appearance: 'none', backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")", backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.5rem center' }}>
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="cancelled">Cancelled</option>
@@ -428,94 +571,93 @@ export default function DashboardPage() {
           </select>
         </div>
 
-        <div className="overflow-x-auto -mx-6">
-          <div className="inline-block min-w-full align-middle px-6">
-            <table className="min-w-full divide-y divide-border-default/30">
-              <thead>
-                <tr className="text-left text-[11px] font-bold text-text-secondary uppercase tracking-wider">
-                  <th className="pb-4 cursor-pointer select-none hover:text-text-primary transition-colors" onClick={() => handleSort('name')}>
-                    Service <SortIcon field="name" sortKey={sortKey} sortDir={sortDir} />
-                  </th>
-                  <th className="pb-4 cursor-pointer select-none hover:text-text-primary transition-colors" onClick={() => handleSort('renewalDate')}>
-                    Renewal <SortIcon field="renewalDate" sortKey={sortKey} sortDir={sortDir} />
-                  </th>
-                  <th className="pb-4">Category</th>
-                  <th className="pb-4 text-right cursor-pointer select-none hover:text-text-primary transition-colors" onClick={() => handleSort('amount')}>
-                    Amount <SortIcon field="amount" sortKey={sortKey} sortDir={sortDir} />
-                  </th>
-                  <th className="pb-4 text-center">Autopay</th>
-                  <th className="pb-4 text-right cursor-pointer select-none hover:text-text-primary transition-colors" onClick={() => handleSort('daysLeft')}>
-                    Days Left <SortIcon field="daysLeft" sortKey={sortKey} sortDir={sortDir} />
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-default/15">
-                {tableRows.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-sm text-text-secondary">
-                      No subscriptions match your filters.
-                    </td>
-                  </tr>
-                )}
-                {tableRows.map((sub) => (
-                  <tr key={sub.id} className="text-sm hover:bg-slate-800/30 transition-colors group">
-                    <td className="py-4">
-                      <div className="flex items-center gap-3.5">
-                        <ServiceAvatar name={sub.name} category={sub.category} size="md" />
-                        <div>
-                          <p className="font-bold text-text-primary leading-none">{sub.name}</p>
-                          <p className="text-[11px] text-text-secondary mt-1 capitalize">{sub.status}</p>
-                        </div>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
+            <thead>
+              <tr>
+                {th('Service', 'name')}
+                {th('Renewal', 'renewalDate')}
+                {th('Category', null)}
+                {th('Amount', 'amount', 'right')}
+                {th('Autopay', null, 'center')}
+                {th('Days Left', 'daysLeft', 'right')}
+              </tr>
+            </thead>
+            <tbody>
+              {tableRows.length === 0 && (
+                <tr><td colSpan={6} style={{ textAlign: 'center', padding: '3rem', fontSize: '0.875rem', color: 'var(--text-3)' }}>No subscriptions match your filters.</td></tr>
+              )}
+              {tableRows.map((sub) => (
+                <tr key={sub.id} style={{ borderBottom: '1px solid var(--border)', transition: 'background 0.15s ease' }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-muted)'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                >
+                  <td style={{ padding: '0.875rem 1rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                      <ServiceAvatar name={sub.name} category={sub.category} size="md" />
+                      <div>
+                        <p style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-1)', lineHeight: 1.2 }}>{sub.name}</p>
+                        <p style={{ fontSize: '0.7rem', color: 'var(--text-3)', marginTop: '0.1rem', textTransform: 'capitalize' }}>{sub.status}</p>
                       </div>
-                    </td>
-                    <td className="py-4 text-text-secondary text-xs font-medium">{sub.renewalDate}</td>
-                    <td className="py-4">
-                      <span className={`badge ${getCatBadgeClass(sub.category)}`}>{sub.category}</span>
-                    </td>
-                    <td className="py-4 text-right font-bold text-text-primary">
-                      {formatCurrency(sub.amount)}
-                      <span className="text-[10px] text-text-secondary font-normal ml-0.5">
-                        /{sub.cycle === 'Monthly' ? 'mo' : sub.cycle === 'Yearly' ? 'yr' : 'wk'}
-                      </span>
-                    </td>
-                    <td className="py-4 text-center">
-                      <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
-                        sub.autopay ? 'text-success bg-success/10' : 'text-text-secondary bg-slate-700/50'
-                      }`}>
-                        {sub.autopay ? '✓' : '✗'}
-                      </span>
-                    </td>
-                    <td className="py-4 text-right">
-                      <DaysLeftBadge daysLeft={sub.daysLeft} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  </td>
+                  <td style={{ padding: '0.875rem 1rem', fontSize: '0.8125rem', color: 'var(--text-2)', fontWeight: 500 }}>{sub.renewalDate}</td>
+                  <td style={{ padding: '0.875rem 1rem' }}>
+                    <span className={`badge ${getCatBadge(sub.category)}`}>{sub.category}</span>
+                  </td>
+                  <td style={{ padding: '0.875rem 1rem', textAlign: 'right' }}>
+                    <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-1)' }}>
+                      {fmt(toMonthly(sub))}
+                    </span>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-3)', marginLeft: '0.2rem' }}>
+                      /{sub.cycle === 'Monthly' ? 'mo' : sub.cycle === 'Yearly' ? 'yr' : 'wk'}
+                    </span>
+                  </td>
+                  <td style={{ padding: '0.875rem 1rem', textAlign: 'center' }}>
+                    <span style={{
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                      width: 28, height: 28, borderRadius: 'var(--r-md)', fontSize: '0.75rem', fontWeight: 700,
+                      background: sub.autopay ? 'var(--success-bg)' : 'var(--bg-elevated)',
+                      color: sub.autopay ? 'var(--success)' : 'var(--text-3)',
+                    }}>{sub.autopay ? '✓' : '–'}</span>
+                  </td>
+                  <td style={{ padding: '0.875rem 1rem', textAlign: 'right' }}>
+                    <DaysBadge days={sub.daysLeft} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 
-      {/* Insights */}
+      {/* ── Smart Insights ── */}
       {insights.length > 0 && (
-        <div className="card card-lit p-6">
-          <div className="flex items-center justify-between mb-6">
-            <div className="space-y-1">
-              <h3 className="text-lg font-extrabold text-text-primary flex items-center gap-2">
-                <Zap className="w-5 h-5 text-warning" />
-                Smart Insights
-              </h3>
-              <p className="text-xs text-text-secondary">AI-powered observations based on your subscription patterns</p>
-            </div>
+        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-xl)', padding: '1.25rem', boxShadow: 'var(--shadow-sm)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+            <Zap size={17} color="var(--warning)" />
+            <h3 style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-1)', letterSpacing: '-0.01em' }}>Smart Insights</h3>
+            <span style={{ marginLeft: 'auto', fontSize: '0.75rem', color: 'var(--text-3)' }}>AI-powered recommendations</span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {insights.map((ins, i) => (
-              <InsightCard key={i} {...ins} />
-            ))}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.875rem' }} className="insights-grid">
+            {insights.map((ins, i) => <InsightCard key={i} {...ins} />)}
           </div>
         </div>
       )}
 
+      {/* Responsive grid fixes */}
+      <style>{`
+        @media (max-width: 1024px) {
+          .kpi-grid    { grid-template-columns: repeat(2, 1fr) !important; }
+          .chart-grid  { grid-template-columns: 1fr !important; }
+          .budget-health-grid { grid-template-columns: 1fr !important; }
+          .insights-grid { grid-template-columns: 1fr 1fr !important; }
+        }
+        @media (max-width: 640px) {
+          .kpi-grid    { grid-template-columns: 1fr !important; }
+          .insights-grid { grid-template-columns: 1fr !important; }
+        }
+      `}</style>
     </div>
   )
 }
