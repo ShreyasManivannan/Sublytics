@@ -42,7 +42,7 @@ SubGuard is a full-stack SaaS platform that automatically tracks your subscripti
 |------------|---------|
 | Node.js | Runtime |
 | Express.js | API Framework |
-| PostgreSQL | Database |
+| SQL | Database |
 | JWT | Authentication |
 | Passport | Google OAuth |
 | node-cron | Scheduled Jobs |
